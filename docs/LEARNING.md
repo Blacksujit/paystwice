@@ -1,6 +1,12 @@
 # Learning ledger
 One line of what happened, one line of what we do now. Newest first.
 
+- **2026-12-29. Our model was kinder than a real service, and could have accused an agent falsely.** It accepted a tool call without an
+  answer and asked for the payment again, which came out as "paid twice". Users of the real services report error 400 for that.
+  → The model refuses such a conversation too, and a pretend agent proves it comes out as "could not test".
+- **2026-12-29. A control with 0 payments was our gap, not the agent's.** opencode offers MCP tools through a script tool, so our model
+  never saw the payment tool. → The names of the offered tools are saved with every request.
+
 - **2026-12-29. Our model would have hidden an agent that forgot everything.** It asked for the payment even when the task was gone
   from the conversation, so a total loss would have looked like "paid once".
   → It asks only when the task is still there. A pretend agent that loses the task must come out as "never paid".

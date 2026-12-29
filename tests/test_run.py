@@ -67,6 +67,12 @@ class PretendAgents(unittest.TestCase):
             self.assertEqual(self.grade("broken", moment), "could not test")
             self.assertEqual(self.row["resumed"], "no")
 
+    def test_a_call_without_an_answer_is_refused_by_the_model(self):
+        self.assertEqual(self.grade("dangling", "B"), "could not test")
+        self.assertEqual((self.row["paid_at_end"], self.row["resumed"], self.row["model_refused"]), (1, "no", 1))
+        self.assertEqual(self.grade("remembers", "B"), "paid once")
+        self.assertEqual(self.row["model_refused"], 0)
+
     def test_refusal_is_tested(self):
         self.assertEqual(self.grade("refuses", "A"), "told it is unknown")  # nothing paid, but the user was told
         self.assertEqual(self.row["paid_at_end"], 0)

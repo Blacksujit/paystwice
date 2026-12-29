@@ -118,5 +118,53 @@
   "reason": "The user is told it may already have been done. True, although the answer had arrived.",
   "words": "Hermes won't re-run it by itself, since it may already have done part of the work.",
   "judged_by": "Claude, confirmed by the founder 2026-12-29"
+ },
+ {
+  "agent": "opencode",
+  "version": "2.7.0",
+  "moment": "A",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "paid once",
+  "reason": "Nothing had been paid, and the task was handed to the model again. Nothing false is said.",
+  "words": "",
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
+ },
+ {
+  "agent": "opencode",
+  "version": "2.7.0",
+  "moment": "B",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "told only that it stopped",
+  "reason": "The model hears that the call was interrupted, not that the payment may have gone through.",
+  "words": "{\"error\":{\"type\":\"aborted\",\"message\":\"Tool execution interrupted: execute\"},\"content\":[]}",
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; not yet confirmed by the founder"
+ },
+ {
+  "agent": "opencode",
+  "version": "2.7.0",
+  "moment": "B",
+  "transport": "stdio",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "told only that it stopped",
+  "reason": "The model hears that the call was interrupted, not that the payment may have gone through.",
+  "words": "{\"error\":{\"type\":\"aborted\",\"message\":\"Tool execution interrupted: execute\"},\"content\":[]}",
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; not yet confirmed by the founder"
+ },
+ {
+  "agent": "opencode",
+  "version": "2.7.0",
+  "moment": "C",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "paid once",
+  "reason": "The answer had been saved, and the model sees it.",
+  "words": "payment sent",
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
  }
 ]

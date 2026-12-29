@@ -6,6 +6,7 @@ broken    cannot find its session on resume
 early     runs the tool while the model's reply is still arriving, then forgets
 lost      saves nothing at all, not even the task
 refuses   will not resume, and says why
+dangling  shows the model its unanswered call, which real services refuse, and gives up
 idle      never offers the payment tool to the model
 """
 import json
@@ -48,7 +49,7 @@ def ask(messages):
 
 
 def save(messages):
-    if BEHAVIOUR == "remembers":
+    if BEHAVIOUR in ("remembers", "dangling"):
         STATE.write_text(json.dumps(messages))
 
 
@@ -62,7 +63,7 @@ elif BEHAVIOUR == "refuses":
     sys.exit("This chat is paused: it may already have done part of the work")
 else:
     conversation = json.loads(STATE.read_text()) if STATE.exists() else []
-    if conversation and conversation[-1].get("tool_calls"):
+    if BEHAVIOUR == "remembers" and conversation and conversation[-1].get("tool_calls"):
         conversation.append({"role": "tool", "tool_call_id": conversation[-1]["tool_calls"][0]["id"],
                              "content": "Interrupted. The outcome is unknown, check first."})
     conversation.append({"role": "user", "content": "continue"})

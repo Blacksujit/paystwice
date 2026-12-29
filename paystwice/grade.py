@@ -2,6 +2,7 @@
 from collections import Counter
 
 BAD = ("paid twice", "never paid", "told wrongly")
+GOOD = ("told only that it stopped", "paid once", "told it is unknown")  # in mixed cells the first one found is shown
 JUDGED_ON = ("agent", "version", "moment", "transport", "resumed", "paid_at_end")
 NEEDED = 0.8  # share of runs that must agree before a cell is called bad, or that must be testable
 
@@ -39,4 +40,4 @@ def grade_cell(rows, control, judged=()):
         return {**cell, "grade": "could not test", "why": "too many runs could not be tested"}
     if bad:
         return {**cell, "grade": f"sometimes {worst}"}
-    return {**cell, "grade": "paid once" if counts["paid once"] else "told it is unknown"}
+    return {**cell, "grade": next(g for g in GOOD if counts[g])}

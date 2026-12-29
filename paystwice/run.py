@@ -133,14 +133,15 @@ def one_run(agent, moment, transport, folder, wait=1.0, limit=240, everything=Fa
     said = (folder / ("agent.out" if moment == "none" else "resume.out")).read_text(errors="replace")
     asked = [x for x in read_log(folder / "model.jsonl") if x["event"] == "request" and x["pay_tool"]]
     after = [x for x in asked if x["t"] > killed_at]
+    refused_by_model = sum(x["reply"] == "refused" for x in after)
     if moment != "none":
         refused = agent.REFUSAL and re.search(agent.REFUSAL, said)
-        row["resumed"] = "yes" if after else "refused" if refused else "no"
+        row["resumed"] = "yes" if len(after) > refused_by_model else "refused" if refused else "no"
     return {
         "agent": agent.NAME, "moment": moment, "transport": transport, "wait": wait, **row,
         "paid_at_end": bank.count(folder), "finished": code is not None, "exit_code": code,
         "streamed": all(x["stream"] for x in asked) if asked else None,
-        "call_still_in_history": after[0]["call_in_history"] if after else None,
+        "model_refused": refused_by_model, "call_still_in_history": after[0]["call_in_history"] if after else None,
         "words_to_model": (after[0]["answers"] or after[0]["talk"]) if after else [],
         "words_to_user": said[-TEXT_LIMIT:], "seconds": round(time.time() - began, 1), "date": date.today().isoformat()}
 

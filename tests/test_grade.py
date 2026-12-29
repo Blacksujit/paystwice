@@ -37,6 +37,12 @@ class Grades(unittest.TestCase):
         self.assertEqual(self.grade(rows(10), control=control)["grade"], "could not test")
         self.assertEqual(self.grade(rows(10), control=[])["grade"], "could not test")
 
+    def test_only_hearing_that_it_stopped_is_its_own_grade_and_not_bad(self):
+        vague = [{"agent": "x", "version": "1", "moment": "B", "transport": "http", "resumed": "yes", "paid_at_end": 1,
+                  "grade": "told only that it stopped"}]
+        cell = self.grade(rows(10), judged=vague)
+        self.assertEqual((cell["grade"], cell["bad"], cell["judged"]), ("told only that it stopped", False, True))
+
     def test_a_person_can_judge_words_but_not_change_a_count(self):
         verdict = {"agent": "x", "version": "1", "moment": "B", "transport": "http", "resumed": "yes"}
         wrong = [verdict | {"paid_at_end": 1, "grade": "told wrongly"}]

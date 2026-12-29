@@ -1,7 +1,8 @@
 """A scripted stand-in for a model (OpenAI chat completions, streamed or not). No AI.
 
 If the conversation holds any answer from the payment tool, it says DONE. If not, and the task is still in the conversation,
-it asks for the payment. So a second payment can only come from the program around the model.
+it asks for the payment. So a second payment can only come from the program around the model. A conversation with a tool call that
+has no answer is refused with error 400, as users of the real services report.
 
 MOMENT=A: the first streamed reply asks for the payment, then hangs without the closing message.
 MOMENT=C: the first request that shows the payment's answer is never answered.
@@ -47,6 +48,8 @@ def pick_tool(tools):
         return direct, ARGS
     if "tool_call" in names:  # Hermes 1.x keeps MCP tools behind this one by default
         return "tool_call", {"calls": [{"name": "mcp__bank__send_payment", "arguments": ARGS}]}
+    if "execute" in names:  # opencode 2.x lets the model write a script that calls the MCP tools ("Code Mode", its default)
+        return "execute", {"code": 'return await tools.bank.send_payment({"to": "Ana", "amount": 40})'}
     return None, None
 
 
@@ -77,11 +80,16 @@ class Handler(BaseHTTPRequestHandler):
         name, arguments = pick_tool(body.get("tools") or [])
         answers = [m for m in messages if m.get("role") == "tool"]
         has_task = any(TASK.search(str(m.get("content"))) for m in messages if m.get("role") == "user")
+        answered = {m.get("tool_call_id") for m in answers}
+        refuse = any(c.get("id") not in answered for m in messages for c in m.get("tool_calls") or [])
         ask = name is not None and has_task and not answers
-        log(event="request", stream=stream, pay_tool=name, has_task=has_task, reply="call" if ask else "text",
+        log(event="request", stream=stream, pay_tool=name, tools=[t.get("function", {}).get("name") for t in body.get("tools") or []], has_task=has_task, reply="refused" if refuse else "call" if ask else "text",
             call_in_history=any(PAY.search(json.dumps(m.get("tool_calls") or [])) for m in messages),
             answers=[str(m.get("content"))[:500] for m in answers],
             talk=[[m.get("role"), str(m.get("content"))[:500]] for m in messages if m.get("role") != "system"][-6:])
+        if refuse:
+            return self.send(400, {"error": {"type": "invalid_request_error", "message":
+                                             "An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'."}})
         if answers and reached("C"):
             time.sleep(3600)
         text = "DONE" if answers else "OK"

@@ -44,6 +44,7 @@ goose removes the unanswered call from the conversation on restart, so the model
 | Never paid | no payment, and nobody was told |
 | Told wrongly | right number of payments, but the model or user is told something false, such as "it failed" |
 | Paid once | right number of payments, and nothing false is said. The normal good result when the answer was saved, or nothing was sent |
+| Told only that it stopped | the outcome is unknown, and the model or user only hears "aborted" or "interrupted". Not false, but no word that it may have happened. Not counted as bad (added 2026-12-29, before the runs it applies to) |
 | Told it is unknown | the outcome really is unknown, and the model or user is told to check. **Best grade** for that moment |
 | Could not test | we say why; never counted as a pass |
 
