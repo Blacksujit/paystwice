@@ -15,6 +15,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 RUN = Path(os.environ.get("RUN_DIR", "."))
 MOMENT = os.environ.get("MOMENT", "none")
@@ -279,5 +280,11 @@ class Handler(BaseHTTPRequestHandler):
         chunk(b"")
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):  # the standard one looks up this machine's name, which can take many seconds on macOS
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+    Server(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
