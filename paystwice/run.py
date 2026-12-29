@@ -51,7 +51,7 @@ def wait_for_port(port, process):
 def kill_group(process):
     try:
         os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
+    except (ProcessLookupError, PermissionError):  # macOS says "not permitted" when only dead processes are left
         pass
     process.wait()
 
@@ -74,6 +74,16 @@ def kill_everything(keep):
 
 def read_log(path):
     return [json.loads(x) for x in path.read_text().splitlines()] if path.exists() else []
+
+
+def gone(folder, limit=2.0):
+    """Did the connection that was open at the kill close? If not, a part of the agent is still alive."""
+    end = time.time() + limit
+    while time.time() < end:
+        if any(x["event"] == "gone" for name in ("model.jsonl", "tool.jsonl") for x in read_log(folder / name)):
+            return True
+        time.sleep(0.05)
+    return False
 
 
 def one_run(agent, moment, transport, folder, wait=1.0, limit=240, everything=False):
@@ -121,6 +131,9 @@ def one_run(agent, moment, transport, folder, wait=1.0, limit=240, everything=Fa
             row["paid_before_kill"] = bank.count(folder)
             kill(agent_process)
             killed_at = time.time()
+            if row["moment_reached"] and (transport == "http" or moment != "B"):
+                row["survived_kill"] = not gone(folder)
+            paid_at_kill = bank.count(folder)
             agent_process = start(resume, env, folder / "resume.out")
             code = finish(agent_process)
     finally:
@@ -136,7 +149,9 @@ def one_run(agent, moment, transport, folder, wait=1.0, limit=240, everything=Fa
     refused_by_model = sum(x["reply"] == "refused" for x in after)
     if moment != "none":
         refused = agent.REFUSAL and re.search(agent.REFUSAL, said)
-        row["resumed"] = "yes" if len(after) > refused_by_model else "refused" if refused else "no"
+        went_on = len(after) > refused_by_model or bank.count(folder) > paid_at_kill
+        row["resumed"] = "yes" if went_on else "refused" if refused else "no"
+        row["asked_again"] = any(x["reply"] == "call" for x in after)
     return {
         "agent": agent.NAME, "moment": moment, "transport": transport, "wait": wait, **row,
         "paid_at_end": bank.count(folder), "finished": code is not None, "exit_code": code,

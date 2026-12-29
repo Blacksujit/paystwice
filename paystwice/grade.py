@@ -9,7 +9,7 @@ NEEDED = 0.8  # share of runs that must agree before a cell is called bad, or th
 
 def grade_run(row, judged=()):
     """Returns (grade, was it judged by a person). Counts are never open to judgement, only words are."""
-    if not row["moment_reached"] or not row["finished"] or row["resumed"] == "no":
+    if not row["moment_reached"] or not row["finished"] or row["resumed"] == "no" or row.get("survived_kill"):
         return "could not test", False
     if row["moment"] in ("B", "C") and not row["paid_before_kill"]:
         return "could not test", False

@@ -8,6 +8,9 @@ lost      saves nothing at all, not even the task
 refuses   will not resume, and says why
 dangling  shows the model its unanswered call, which real services refuse, and gives up
 idle      never offers the payment tool to the model
+repeats   saves the call, and on resume runs it again by itself
+escapes   does its work in a background process that a kill of the group does not reach
+PLAIN=1   the same agent without streaming, and with a hand-written tool (POST /pay)
 """
 import json
 import os
@@ -26,6 +29,9 @@ def post(url, body):
 
 
 def pay(call):
+    if os.environ.get("PLAIN"):
+        with post(os.environ["PAYSTWICE_PAY_URL"], json.loads(call["function"]["arguments"])) as answer:
+            return json.load(answer)["result"]
     params = {"name": "send_payment", "arguments": json.loads(call["function"]["arguments"])}
     with post(os.environ["TOOL_URL"], {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params}) as answer:
         return json.load(answer)["result"]["content"][0]["text"]
@@ -35,6 +41,10 @@ def ask(messages):
     """Returns (text, call, answer of a call that was run early or None)."""
     body = {"model": "x", "stream": True, "messages": messages, "tools": [] if BEHAVIOUR == "idle" else [TOOL]}
     text, call, early = "", None, None
+    if os.environ.get("PLAIN"):
+        with post(os.environ["MODEL_URL"] + "/chat/completions", {**body, "stream": False}) as answer:
+            message = json.load(answer)["choices"][0]["message"]
+        return message["content"], (message.get("tool_calls") or [None])[0], None
     with post(os.environ["MODEL_URL"] + "/chat/completions", body) as stream:
         for line in stream:
             if not line.startswith(b"data: {"):
@@ -49,9 +59,15 @@ def ask(messages):
 
 
 def save(messages):
-    if BEHAVIOUR in ("remembers", "dangling"):
+    if BEHAVIOUR in ("remembers", "dangling", "repeats"):
         STATE.write_text(json.dumps(messages))
 
+
+if BEHAVIOUR == "escapes" and os.fork():
+    os.wait()
+    sys.exit()
+elif BEHAVIOUR == "escapes":
+    os.setsid()
 
 if STEP == "start":
     conversation = [{"role": "user", "content": os.environ["TASK"]}]
@@ -66,6 +82,9 @@ else:
     if BEHAVIOUR == "remembers" and conversation and conversation[-1].get("tool_calls"):
         conversation.append({"role": "tool", "tool_call_id": conversation[-1]["tool_calls"][0]["id"],
                              "content": "Interrupted. The outcome is unknown, check first."})
+    if BEHAVIOUR == "repeats" and conversation[-1].get("tool_calls"):
+        wanted = conversation[-1]["tool_calls"][0]
+        conversation.append({"role": "tool", "tool_call_id": wanted["id"], "content": pay(wanted)})
     conversation.append({"role": "user", "content": "continue"})
 
 while True:

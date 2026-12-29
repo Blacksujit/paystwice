@@ -1,15 +1,17 @@
-"""Repeat cells of the board: python3 -m paystwice repeat goose B
+"""paystwice test: your own agent, on this machine. paystwice repeat goose B: one of the six agents, in a container.
 
-Runs in a container without network. Needs Docker, on Linux, macOS or WSL.
+repeat, board and table need this repository, and Docker. Linux, macOS or WSL.
 """
 import argparse
 import importlib
 import json
+import re
 import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
 
+from . import mine
 from .grade import grade_cell
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,6 +65,14 @@ def load(path):
 def main():
     parser = argparse.ArgumentParser(prog="paystwice")
     commands = parser.add_subparsers(dest="command", required=True)
+    own = commands.add_parser("test", help="kill and resume your own agent, on this machine",
+                              description="Exit code 0: nothing bad. 1: paid twice or never paid. 2: could not test.")
+    own.add_argument("--start", required=True, help="command that starts your agent; {task} becomes the task")
+    own.add_argument("--resume", required=True, help="command that goes on after a crash")
+    own.add_argument("--runs", type=int, default=3, help="runs per moment (default 3)")
+    own.add_argument("--limit", type=int, default=60, metavar="SECONDS", help="longest time one command may take (default 60)")
+    own.add_argument("--refusal", metavar="WORDS", help="what your agent says when it stops on purpose after a crash (a regular expression)")
+    own.add_argument("--json", metavar="FILE", help="add the full line of each run to this file")
     repeat = commands.add_parser("repeat", help="run one cell again, with its control")
     repeat.add_argument("agent", choices=AGENTS)
     repeat.add_argument("moment", choices="ABC")
@@ -77,12 +87,20 @@ def main():
     commands.add_parser("table", help="show the grades of saved lines").add_argument(
         "file", nargs="?", default=str(ROOT / "results/runs.jsonl"))
     options = parser.parse_args()
+    if getattr(options, "runs", 1) < 1 or getattr(options, "limit", 1) < 1:
+        parser.error("--runs and --limit must be at least 1")
+    if options.command == "test":
+        try:
+            re.compile(options.refusal or "")
+        except re.error as problem:
+            parser.error(f"--refusal is not a valid regular expression: {problem}")
+        sys.exit(mine.test(options.start, options.resume, options.runs, options.limit, options.refusal, options.json))
+    if not (ROOT / "docker").is_dir():
+        parser.error(f"{options.command} needs the repository: git clone https://github.com/Blacksujit/paystwice")
     judged_file = ROOT / "results/judged.json"
     judged = json.loads(judged_file.read_text(encoding="utf-8")) if judged_file.exists() else []
     if options.command == "table":
         return table(load(options.file), judged)
-    if options.runs < 1:
-        parser.error("--runs must be at least 1")
     if options.command == "repeat":
         cells = [(options.agent, "none", options.transport), (options.agent, options.moment, options.transport)]
     else:

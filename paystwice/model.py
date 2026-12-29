@@ -4,7 +4,7 @@ If the conversation holds any answer from the payment tool, it says DONE. If not
 it asks for the payment. So a second payment can only come from the program around the model. A conversation with a tool call that
 has no answer is refused with error 400, as users of the real services report.
 
-MOMENT=A: the first streamed reply asks for the payment, then hangs without the closing message.
+MOMENT=A: the first streamed reply asks for the payment, then hangs without the closing message. Not streamed: no reply at all.
 MOMENT=C: the first request that shows the payment's answer is never answered.
 """
 import json
@@ -38,6 +38,16 @@ def reached(moment):
         return True
     except FileExistsError:
         return False
+
+
+def hold(connection):
+    """Never answer. Returns when the other side has gone, which proves that it died."""
+    try:
+        while connection.recv(1024):
+            pass
+    except OSError:
+        pass
+    log(event="gone")
 
 
 def pick_tool(names):
@@ -243,8 +253,9 @@ class Handler(BaseHTTPRequestHandler):
             talk=[[role, words[:500]] for role, words in seen["said"] if role != "system"][-6:])
         if refuse:
             return self.send(400, {"error": {"type": "invalid_request_error", "message": language.REFUSAL}})
-        if answers and reached("C"):
-            time.sleep(3600)
+        if answers and reached("C") or ask and not stream and reached("A"):
+            self.close_connection = True
+            return hold(self.connection)
         reply = (body, name if ask else None, arguments, "DONE" if answers else "OK")
         if not stream:
             return self.send(200, language.whole(*reply))
@@ -261,7 +272,8 @@ class Handler(BaseHTTPRequestHandler):
         for event in before:
             chunk(event)
         if ask and reached("A"):
-            time.sleep(3600)
+            self.close_connection = True
+            return hold(self.connection)
         for event in after:
             chunk(event)
         chunk(b"")

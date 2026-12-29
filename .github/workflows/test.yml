@@ -1,0 +1,26 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest discover -s tests -t .
+      - run: |
+          pip install .
+          cd "$RUNNER_TEMP"
+          SAFE=1 paystwice test --start 'python "$GITHUB_WORKSPACE/examples/small_agent.py" "{task}"' --resume 'python "$GITHUB_WORKSPACE/examples/small_agent.py" --resume'

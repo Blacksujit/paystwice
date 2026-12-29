@@ -21,8 +21,8 @@ wrong in between was done by the agent.**
 | `run.py` | fresh folder, start, wait for the moment, kill, resume, count, write one line | grades, the page |
 | `agents/*.py` | one per agent: config, start, resume, how a refusal looks | everything else |
 | `grade.py` | turns saved lines into grades. Pure code, no files or network | how runs were made |
-| `page.py` | turns grades into one static page | how grades were made |
-| `cli.py` | `paystwice test`, `paystwice repeat`, `paystwice page` | |
+| `mine.py` | your own agent: two commands become an adapter, then the control check, the report and the exit code | the six agents |
+| `__main__.py` | the command line: `test`, `repeat`, `board`, `table` | |
 
 ## The record: one line per run
 `agent, version, moment, transport, run, paid_before_kill, paid_at_end, resumed (yes / refused / no), call_still_in_history,

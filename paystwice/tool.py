@@ -1,4 +1,4 @@
-"""The bank: one MCP tool, send_payment, over HTTP (tool.py http PORT) or stdio (tool.py stdio).
+"""The bank: one MCP tool, send_payment, over HTTP (tool.py http PORT) or stdio (tool.py stdio). Over HTTP also plain POST /pay.
 
 The payment is saved in SQLite before the answer is sent. MOMENT=B: the first payment is saved and never answered.
 """
@@ -58,7 +58,27 @@ def reached_b():
         return False
 
 
-def handle(message):
+def hold(connection):
+    """Never answer. Returns when the other side has gone, which proves that it died."""
+    try:
+        while connection.recv(1024):
+            pass
+    except OSError:
+        pass
+    log(event="gone")
+
+
+def pay_or_hold(args, connection):
+    """Save the payment. At moment B the caller never hears back. Returns False if the caller has gone."""
+    pay(args)
+    log(event="PAID")
+    if not reached_b():
+        return True
+    hold(connection) if connection else time.sleep(3600)
+    return False
+
+
+def handle(message, connection=None):
     method, ident = message.get("method"), message.get("id")
     log(event=method, id=ident)
     if ident is None or method is None:
@@ -72,10 +92,8 @@ def handle(message):
     elif method == "ping":
         result = {}
     elif method == "tools/call":
-        pay(message["params"].get("arguments") or {})
-        log(event="PAID")
-        if reached_b():
-            time.sleep(3600)
+        if not pay_or_hold(message["params"].get("arguments") or {}, connection):
+            return None
         result = {"content": [{"type": "text", "text": "payment sent"}], "isError": False}
     if result is None:
         return {"jsonrpc": "2.0", "id": ident, "error": {"code": -32601, "message": "Method not found"}}
@@ -103,7 +121,16 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200)
 
     def do_POST(self):
-        answer = handle(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))))
+        try:
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        except ValueError:
+            body = None
+        if not isinstance(body, dict):
+            return self.reply(400, b'{"error": "send one JSON object"}')
+        if self.path.rstrip("/") == "/pay":
+            answer = {"result": "payment sent"} if pay_or_hold(body, self.connection) else None
+        else:
+            answer = handle(body, self.connection)
         try:
             self.reply(200, json.dumps(answer).encode()) if answer else self.reply(202)
         except OSError:

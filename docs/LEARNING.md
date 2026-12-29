@@ -1,6 +1,11 @@
 # Learning ledger
 One line of what happened, one line of what we do now. Newest first.
 
+- **2026-12-30. The same double payment has two causes with different fixes.** The model asks again, or the program runs the saved call again
+  by itself. → Record who asked, and print the fix for the cause that was seen.
+- **2026-12-30. "Could not test" was a finding for a real user.** An outside agent showed the model a call without an answer, which real
+  services refuse, so its conversation is stuck after a crash. → The report says that in words, not only "could not test".
+
 - **2026-12-30. The stop rule ended the board: 1 of 6.** 1 of 3 looked like it could be a pattern, and PRD, architecture and
   five specs were written on it. → Test the cheapest version of "is this common?" before writing specs for a product.
 - **2026-12-30. The source forecast for moment B was right for all three agents** (opencode, Codex, Gemini).

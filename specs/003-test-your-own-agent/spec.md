@@ -1,6 +1,7 @@
 # Spec 003: test your own agent
 
-**Purpose**: the board tells you about other people's agents. This tells you about yours, in one command.
+**Status**: restarted by the founder 2026-12-30. The board (spec 004) stays stopped by its rule; this command never depended on it.
+**Purpose**: the write-up tells you about other people's agents. This tells you about yours, in one command.
 
 ```
 pip install paystwice
@@ -9,27 +10,40 @@ paystwice test --start 'python my_agent.py "{task}"' --resume 'python my_agent.p
 
 What you see (layout, not a real result):
 ```
-moment                         payments   what your agent was told      grade
-A  reply still arriving        1          nothing                       ok
-B  payment tool running        2          nothing                       PAID TWICE
-C  answer just received        1          "payment sent"                ok
+moment                         payments   grade        what the model was told
+A  reply still arriving        1          ok           nothing
+B  payment tool running        2          PAID TWICE   nothing
+C  answer just received        1          ok           "payment sent"
 ```
 
 ## Requirements
 - FR-001: The agent gets three addresses in its environment: `PAYSTWICE_MODEL_URL` (also set as `OPENAI_BASE_URL`),
   `PAYSTWICE_MCP_URL`, and `PAYSTWICE_PAY_URL` for agents with hand-written tools. The payment tool must be called `send_payment`.
-- FR-002: Exit code 0: nothing bad. 1: paid twice or never paid. 2: could not test. 2 is never shown as a pass.
-- FR-003: Default 3 runs per moment; `--runs 10` for a result you want to publish. `--json` writes the full lines.
+- FR-002: Exit code 0: nothing bad. 1: any run paid twice or never paid. 2: could not test. 2 is never shown as a pass, and 1 wins over 2.
+- FR-003: Default 3 runs per moment; `--runs 10` for a result you want to publish. `--json FILE` writes the full lines.
 - FR-004: Before testing it runs the control once. If that does not pay exactly once, it stops and says which part is not
-  connected: the model, the tool, or the resume command.
+  connected: the start command, the model, the task, or the tool. The resume command is checked at the first kill.
 - FR-005: The safety rules in ARCHITECTURE.md hold: own process group only, commands printed first, a clear warning.
-- FR-006: A bad result ends with the usual cause and the fix: keep the unanswered call, and tell the model its outcome is unknown.
+- FR-006: A bad result ends with the cause seen in the run and the fix. Two causes look the same from outside and need different
+  fixes: the model asked again because it never saw the first call, or the program ran the saved call again by itself.
+
+Added 2026-12-30, gaps found while planning:
+- FR-007: The commands run in a shell, in the folder you are in, with your own HOME, because your agent's settings live there. Each run gets an
+  empty folder `PAYSTWICE_DIR` and a new name `PAYSTWICE_SESSION`, the same at start and resume, to keep its session in.
+- FR-008: If the first model call already holds a payment answer, the agent opened an old conversation. That is its own message.
+- FR-009: An agent that does not stream can be tested too. At moment A it is killed while it waits for the whole reply.
+- FR-010: A part of the agent that survives the kill makes the run "could not test". We see it because its connection to us stays open.
+- FR-011: An agent that stops on purpose after a crash passes only if you name its words: `--refusal "may already have"`.
+- FR-012: The real `OPENAI_API_KEY` is not passed to the agent, and a proxy setting does not send our local traffic elsewhere.
+- FR-013: Words are never judged by us. When the outcome was unknown, the report shows the words and asks you to read them.
 
 ## Acceptance checks
-1. The four pretend agents from spec 001 give the expected grades and exit codes, on Linux and macOS.
+1. The pretend agents give the expected grades and exit codes, on Linux and macOS.
 2. A small agent we did not write is tested using only the README.
 3. A process started before the test, with the same name as the agent, is still alive afterwards.
 4. A wrong start command, a missing resume and an unused model address each give their own clear message.
+5. The installed package works outside this repository.
 
 ## Not in scope
-Windows without WSL, hosted agents we cannot kill, real models, checking anything but the payment.
+Windows without WSL, hosted agents we cannot kill, real models, checking anything but the payment, agents that only speak
+Anthropic's language (they get a clear message), payment tools started by the agent over stdio.

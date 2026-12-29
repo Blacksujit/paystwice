@@ -1,6 +1,8 @@
 # PaysTwice roadmap (one page)
 
-**Stopped 2026-12-30: no board. 1 of 6 agents has a bad cell, 2 were needed. Days 3 and 4 are replaced by one short write-up.**
+**Now: spec 003, one command for your own agent, restarted 2026-12-30. The board and its page (004) stay stopped.**
+
+**2026-12-30: no board. 1 of 6 agents has a bad cell, 2 were needed. Days 3 and 4 are replaced by one short write-up.**
 
 Updated 2026-12-30. The only roadmap. Founder's rule: no beta, launch the complete first version in 3 to 4 days, then ship, break, iterate.
 
