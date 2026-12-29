@@ -1,6 +1,6 @@
 # Spec 001: three moments of death
 
-**Status**: draft, 2026-12-29. PRD approved the same day; plan and tasks come next.
+**Status**: draft, 2026-12-29. PRD approved the same day. See the [plan](./plan.md) and [tasks](./tasks.md).
 
 ## Purpose
 Today's test kills an agent at one moment, while the tool is running. An agent can be clean there and still fail a second
@@ -28,7 +28,7 @@ All three are triggered from our own model or tool, so no agent is changed.
   resume and says why has been tested.
 - FR-006: A cell is bad when at least 8 of 10 runs are bad. From 1 to 7 is shown as "sometimes", with the number.
 - FR-007: HTTP connection for every cell. Stdio (tool started by the agent itself) is run for B only, because it gave the
-  same payment counts as HTTP so far.
+  same payment counts as HTTP in all three agents.
 
 ## Acceptance checks
 1. Given goose at moment B, then the result is "paid twice" in 10 of 10, as in the earlier runs.

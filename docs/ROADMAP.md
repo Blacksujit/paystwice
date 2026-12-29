@@ -5,7 +5,7 @@ Updated 2026-12-29. This is the only roadmap. Specs live in `specs/0NN-*`. When 
 | # | Item | Done when | State |
 |---|---|---|---|
 | R0 | PRD, roadmap, rules | founder says yes | approved 2026-12-29 |
-| R1 | Three moments of death on goose, OpenClaw, Hermes (spec 001) | 9 cells, 10 runs each, every bad cell explained in source | spec drafted; plan and tasks next |
+| R1 | Three moments of death on goose, OpenClaw, Hermes (spec 001) | 9 cells, 10 runs each, every bad cell explained in source | spec, plan and tasks written; code next |
 | R2 | Results page and README for those three | every cell opens its proof; readable on a phone | |
 | R3 | One command to test your own agent | it reproduces the goose result, and tests one agent we did not prepare | |
 | R4 | Three more agents: opencode, Codex CLI, Gemini CLI | same rules as R1 | |

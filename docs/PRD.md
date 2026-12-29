@@ -16,7 +16,8 @@ moment, 10 times each per connection type:
 | OpenClaw 2026.12.23 | paid once; the model is told "its outcome is unknown", verify first |
 | Hermes v1.1.2 | paid once; refuses to re-run and tells the user it "may already have done part of the work" |
 
-Hermes over the second connection type (stdio) had finished 4 of its 10 runs when this was pushed, all paid once.
+These runs are complete: 420 in total, 14 test conditions per agent (2 of them controls with no fault), 10 runs each. The only cells with a second payment are the two goose
+kill cells (HTTP and stdio). Taking the "unsafe to repeat" marking off the payment tool changed nothing for goose: 10 of 10 again.
 
 goose removes the unanswered call from the conversation on restart, so the model never learns it had started.
 
