@@ -1,6 +1,13 @@
 # Learning ledger
 One line of what happened, one line of what we do now. Newest first.
 
+- **2026-12-30. The stop rule ended the board: 1 of 6.** 1 of 3 looked like it could be a pattern, and PRD, architecture and
+  five specs were written on it. → Test the cheapest version of "is this common?" before writing specs for a product.
+- **2026-12-30. The source forecast for moment B was right for all three agents** (opencode, Codex, Gemini).
+  → Read how an agent handles an unanswered call first. Use runs to confirm, and to find what reading missed: Codex paying at moment A.
+- **2026-12-29. A borderline case came up after the rule was fixed.** Codex had the answer on disk and still said "aborted". Calling it bad
+  would have saved the board. → The rule stayed. Doubts go to the founder with both readings, not into the grade.
+
 - **2026-12-29. Our model was kinder than a real service, and could have accused an agent falsely.** It accepted a tool call without an
   answer and asked for the payment again, which came out as "paid twice". Users of the real services report error 400 for that.
   → The model refuses such a conversation too, and a pretend agent proves it comes out as "could not test".

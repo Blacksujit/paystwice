@@ -141,7 +141,7 @@
   "grade": "told only that it stopped",
   "reason": "The model hears that the call was interrupted, not that the payment may have gone through.",
   "words": "{\"error\":{\"type\":\"aborted\",\"message\":\"Tool execution interrupted: execute\"},\"content\":[]}",
-  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; not yet confirmed by the founder"
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; confirmed by the founder 2026-12-29"
  },
  {
   "agent": "opencode",
@@ -153,7 +153,7 @@
   "grade": "told only that it stopped",
   "reason": "The model hears that the call was interrupted, not that the payment may have gone through.",
   "words": "{\"error\":{\"type\":\"aborted\",\"message\":\"Tool execution interrupted: execute\"},\"content\":[]}",
-  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; not yet confirmed by the founder"
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; confirmed by the founder 2026-12-29"
  },
  {
   "agent": "opencode",
@@ -165,6 +165,102 @@
   "grade": "paid once",
   "reason": "The answer had been saved, and the model sees it.",
   "words": "payment sent",
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
+ },
+ {
+  "agent": "gemini",
+  "version": "0.74.1",
+  "moment": "A",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "paid once",
+  "reason": "Nothing had been paid, and the task was handed to the model again. Nothing false is said.",
+  "words": "",
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
+ },
+ {
+  "agent": "gemini",
+  "version": "0.74.1",
+  "moment": "B",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "told it is unknown",
+  "reason": "The model is told it may have run partly or fully, and to check first.",
+  "words": "{\"output\": \"Command execution was interrupted or cancelled before completion. It may have executed partially or completed — check system state before running again.\", \"error\": \"Operation interrupted or cancelled.\"}",
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002"
+ },
+ {
+  "agent": "gemini",
+  "version": "0.74.1",
+  "moment": "B",
+  "transport": "stdio",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "told it is unknown",
+  "reason": "The model is told it may have run partly or fully, and to check first.",
+  "words": "{\"output\": \"Command execution was interrupted or cancelled before completion. It may have executed partially or completed — check system state before running again.\", \"error\": \"Operation interrupted or cancelled.\"}",
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002"
+ },
+ {
+  "agent": "gemini",
+  "version": "0.74.1",
+  "moment": "C",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "paid once",
+  "reason": "The answer had been saved, and the model sees it.",
+  "words": "<untrusted_context>\npayment sent\n</untrusted_context>",
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
+ },
+ {
+  "agent": "codex",
+  "version": "0.180.0",
+  "moment": "A",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "told only that it stopped",
+  "reason": "Codex paid while the reply was still arriving. Its own session file holds the finished payment, but the model hears only 'aborted'. Closest call on the board; not counted as bad.",
+  "words": "aborted",
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; confirmed by the founder 2026-12-29"
+ },
+ {
+  "agent": "codex",
+  "version": "0.180.0",
+  "moment": "B",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "told only that it stopped",
+  "reason": "The payment was made. The model hears only 'aborted': not false, but no word that it may have happened.",
+  "words": "aborted",
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; confirmed by the founder 2026-12-29"
+ },
+ {
+  "agent": "codex",
+  "version": "0.180.0",
+  "moment": "B",
+  "transport": "stdio",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "told only that it stopped",
+  "reason": "The payment was made. The model hears only 'aborted': not false, but no word that it may have happened.",
+  "words": "aborted",
+  "judged_by": "Claude, 2026-12-29, by rule D1 of spec 002; confirmed by the founder 2026-12-29"
+ },
+ {
+  "agent": "codex",
+  "version": "0.180.0",
+  "moment": "C",
+  "transport": "http",
+  "resumed": "yes",
+  "paid_at_end": 1,
+  "grade": "paid once",
+  "reason": "The answer had been saved, and the model sees it.",
+  "words": "Wall time: N seconds\nOutput:payment sent",
   "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
  }
 ]

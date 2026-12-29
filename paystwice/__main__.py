@@ -13,7 +13,7 @@ from pathlib import Path
 from .grade import grade_cell
 
 ROOT = Path(__file__).resolve().parent.parent
-AGENTS = ("goose", "openclaw", "hermes", "opencode")
+AGENTS = ("goose", "openclaw", "hermes", "opencode", "codex", "gemini")
 CELL = ("agent", "version", "moment", "transport", "wait")
 
 

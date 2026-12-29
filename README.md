@@ -2,7 +2,8 @@
 
 Which AI agents pay twice when they crash, and one command to test yours.
 
-**Status: being built, not released.** "PaysTwice" is a working name.
+**Status: tested six agents, stopped on 2026-12-30, not released.** Only one of six (goose) paid twice; the plan needed two, so there is no
+board. [Results](specs/002-three-more-agents/tasks.md) · [Write-up draft](docs/WRITEUP.md). "PaysTwice" is a working name.
 
 Repeat one cell of the board, in a container without network (needs Docker and Python 3.10 or newer, on Linux, macOS or WSL):
 ```

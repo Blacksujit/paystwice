@@ -1,4 +1,4 @@
-"""A scripted stand-in for a model (OpenAI chat completions, streamed or not). No AI.
+"""A scripted stand-in for a model (OpenAI chat completions, OpenAI Responses or Gemini, streamed or not). No AI.
 
 If the conversation holds any answer from the payment tool, it says DONE. If not, and the task is still in the conversation,
 it asks for the payment. So a second payment can only come from the program around the model. A conversation with a tool call that
@@ -40,9 +40,8 @@ def reached(moment):
         return False
 
 
-def pick_tool(tools):
+def pick_tool(names):
     """Returns (tool name, arguments) for the payment, or (None, None)."""
-    names = [t["function"]["name"] for t in tools if "function" in t]
     direct = next((n for n in names if PAY.search(n)), None)
     if direct:
         return direct, ARGS
@@ -51,6 +50,162 @@ def pick_tool(tools):
     if "execute" in names:  # opencode 2.x lets the model write a script that calls the MCP tools ("Code Mode", its default)
         return "execute", {"code": 'return await tools.bank.send_payment({"to": "Ana", "amount": 40})'}
     return None, None
+
+
+def as_text(content):
+    """Plain text stays as it is, a list of text parts is joined, anything else is shown as Python shows it."""
+    if isinstance(content, list) and all(isinstance(p, dict) and "text" in p for p in content):
+        return "".join(str(p["text"]) for p in content)
+    return str(content)
+
+
+# Each language reads a request into the same few facts, and writes a reply as (events before moment A, events after it).
+# The rule "ask, say DONE, or refuse" is not here: it is in do_POST, once for all.
+
+
+class Chat:
+    PATH = "/chat/completions"
+    REFUSAL = "An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'."
+
+    @staticmethod
+    def read(body):
+        messages = body.get("messages", [])
+        answers = [m for m in messages if m.get("role") == "tool"]
+        calls = [c for m in messages for c in m.get("tool_calls") or []]
+        return {"tools": [t.get("function", {}).get("name") or "" for t in body.get("tools") or []],
+                "said": [(m.get("role"), str(m.get("content"))) for m in messages], "calls": calls,
+                "answers": [str(m.get("content")) for m in answers],
+                "open": {c.get("id") for c in calls} - {m.get("tool_call_id") for m in answers}}
+
+    @staticmethod
+    def _parts(body, name, arguments, text):
+        call = {"id": f"call_{time.time_ns()}", "type": "function", "function": {"name": name, "arguments": json.dumps(arguments)}}
+        base = {"id": "chatcmpl-1", "created": int(time.time()), "model": body.get("model", "scripted")}
+        return call, base, {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}, "tool_calls" if name else "stop"
+
+    @classmethod
+    def whole(cls, body, name, arguments, text):
+        call, base, usage, reason = cls._parts(body, name, arguments, text)
+        message = {"role": "assistant", "content": None, "tool_calls": [call]} if name else {"role": "assistant", "content": text}
+        return {**base, "object": "chat.completion", "usage": usage,
+                "choices": [{"index": 0, "message": message, "finish_reason": reason}]}
+
+    @classmethod
+    def stream(cls, body, name, arguments, text):
+        call, base, usage, reason = cls._parts(body, name, arguments, text)
+        delta = {"role": "assistant", "content": None, "tool_calls": [{"index": 0, **call}]} if name else {
+            "role": "assistant", "content": text}
+
+        def event(choices, **extra):
+            return b"data: " + json.dumps({**base, "object": "chat.completion.chunk", "choices": choices, **extra}).encode() + b"\n\n"
+
+        return [event([{"index": 0, "delta": delta, "finish_reason": None}])], [
+            event([{"index": 0, "delta": {}, "finish_reason": reason}]), event([], usage=usage), b"data: [DONE]\n\n"]
+
+
+class Responses:
+    PATH = "/responses"
+    REFUSAL = "No tool output found for function call."
+
+    @staticmethod
+    def read(body):
+        items = body.get("input") or []
+        if isinstance(items, str):
+            items = [{"type": "message", "role": "user", "content": items}]
+        tools = []
+        for tool in body.get("tools") or []:
+            tools += [t.get("name") or "" for t in tool.get("tools") or []] if tool.get("type") == "namespace" else [
+                tool.get("name") or tool.get("type") or ""]
+        calls = [i for i in items if i.get("type") in ("function_call", "custom_tool_call")]
+        answers = [i for i in items if i.get("type") in ("function_call_output", "custom_tool_call_output")]
+        return {"tools": tools, "calls": calls, "answers": [as_text(i.get("output")) for i in answers],
+                "said": [(i.get("role") or i.get("type"), as_text(i.get("content") or i.get("output") or i.get("arguments") or ""))
+                         for i in items if i.get("role") != "developer"],
+                "open": {i.get("call_id") for i in calls} - {i.get("call_id") for i in answers}}
+
+    @staticmethod
+    def _parts(body, name, arguments, text):
+        stamp = time.time_ns()
+        if name:
+            item = {"type": "function_call", "id": f"fc_{stamp}", "call_id": f"call_{stamp}", "name": name,
+                    "arguments": json.dumps(arguments), "status": "completed"}
+            group = next((t["name"] for t in body.get("tools") or [] if t.get("type") == "namespace"
+                          and any(x.get("name") == name for x in t.get("tools") or [])), None)
+            if group:
+                item["namespace"] = group
+        else:
+            item = {"type": "message", "id": f"msg_{stamp}", "role": "assistant", "status": "completed",
+                    "content": [{"type": "output_text", "text": text, "annotations": []}]}
+        return item, {"id": f"resp_{stamp}", "object": "response", "created_at": int(time.time()), "model": body.get("model", "scripted")}
+
+    @classmethod
+    def whole(cls, body, name, arguments, text):
+        item, base = cls._parts(body, name, arguments, text)
+        return {**base, "status": "completed", "output": [item], "usage": {
+            "input_tokens": 10, "input_tokens_details": {"cached_tokens": 0}, "output_tokens": 5,
+            "output_tokens_details": {"reasoning_tokens": 0}, "total_tokens": 15}}
+
+    @classmethod
+    def stream(cls, body, name, arguments, text):
+        done = cls.whole(body, name, arguments, text)
+        item = done["output"][0]
+
+        def event(kind, **fields):
+            return f"event: {kind}\ndata: {json.dumps({'type': kind, **fields})}\n\n".encode()
+
+        return [event("response.created", response={**done, "status": "in_progress", "output": [], "usage": None}),
+                event("response.output_item.done", output_index=0, item=item)], [event("response.completed", response=done)]
+
+
+class Gemini:
+    PATH = (":generateContent", ":streamGenerateContent")
+    REFUSAL = ("Please ensure that the number of function response parts is equal to the number of function call parts "
+               "of the function call turn.")
+
+    @staticmethod
+    def read(body):
+        turns = body.get("contents") or []
+        parts = [p for t in turns for p in t.get("parts") or []]
+        calls = [p["functionCall"] for p in parts if p.get("functionCall")]
+        answers = [p["functionResponse"] for p in parts if p.get("functionResponse")]
+        waiting, unused = [], list(answers)
+        for call in calls:  # ids are optional in this language, then the name decides
+            match = next((a for a in unused if a.get("name") == call.get("name")
+                          and (a.get("id") == call.get("id") or not a.get("id") or not call.get("id"))), None)
+            unused.remove(match) if match else waiting.append(call.get("id") or call.get("name"))
+
+        def words(answer):
+            response = answer.get("response") or {}
+            return str(response["output"]) if list(response) == ["output"] else json.dumps(response, ensure_ascii=False)
+
+        return {"tools": [f.get("name") or "" for t in body.get("tools") or [] for f in t.get("functionDeclarations") or []],
+                "said": [(t.get("role") or "user", "".join(
+                    p["text"] if "text" in p else words(p["functionResponse"]) if "functionResponse" in p
+                    else json.dumps(p.get("functionCall") or {}) for p in t.get("parts") or [])) for t in turns],
+                "calls": calls, "answers": [words(a) for a in answers], "open": set(waiting)}
+
+    @staticmethod
+    def _reply(parts, **more):
+        return {"candidates": [{"index": 0, "content": {"role": "model", "parts": parts}, **more}], "modelVersion": "scripted",
+                "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5, "totalTokenCount": 15}}
+
+    @staticmethod
+    def _part(name, arguments, text):
+        return {"functionCall": {"id": f"call_{time.time_ns()}", "name": name, "args": arguments}} if name else {"text": text}
+
+    @classmethod
+    def whole(cls, body, name, arguments, text):
+        return cls._reply([cls._part(name, arguments, text)], finishReason="STOP")
+
+    @classmethod
+    def stream(cls, body, name, arguments, text):
+        def event(reply):
+            return b"data: " + json.dumps(reply).encode() + b"\n\n"
+
+        return [event(cls._reply([cls._part(name, arguments, text)]))], [event(cls._reply([], finishReason="STOP"))]
+
+
+LANGUAGES = (Chat, Responses, Gemini)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -73,37 +228,26 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
-        if not self.path.endswith("/chat/completions"):
+        language = next((x for x in LANGUAGES if self.path.split("?")[0].endswith(x.PATH)), None)
+        if language is None:
             log(event="other", path=self.path)
             return self.send(404, {"error": {"message": "not found"}})
-        messages, stream = body.get("messages", []), bool(body.get("stream"))
-        name, arguments = pick_tool(body.get("tools") or [])
-        answers = [m for m in messages if m.get("role") == "tool"]
-        has_task = any(TASK.search(str(m.get("content"))) for m in messages if m.get("role") == "user")
-        answered = {m.get("tool_call_id") for m in answers}
-        refuse = any(c.get("id") not in answered for m in messages for c in m.get("tool_calls") or [])
+        seen, stream = language.read(body), bool(body.get("stream")) or ":stream" in self.path  # Gemini says it in the path
+        name, arguments = pick_tool(seen["tools"])
+        answers, refuse = seen["answers"], bool(seen["open"])
+        has_task = any(TASK.search(words) for role, words in seen["said"] if role == "user")
         ask = name is not None and has_task and not answers
-        log(event="request", stream=stream, pay_tool=name, tools=[t.get("function", {}).get("name") for t in body.get("tools") or []], has_task=has_task, reply="refused" if refuse else "call" if ask else "text",
-            call_in_history=any(PAY.search(json.dumps(m.get("tool_calls") or [])) for m in messages),
-            answers=[str(m.get("content"))[:500] for m in answers],
-            talk=[[m.get("role"), str(m.get("content"))[:500]] for m in messages if m.get("role") != "system"][-6:])
+        log(event="request", stream=stream, pay_tool=name, tools=seen["tools"], has_task=has_task,
+            reply="refused" if refuse else "call" if ask else "text",
+            call_in_history=bool(PAY.search(json.dumps(seen["calls"]))), answers=[x[:500] for x in answers],
+            talk=[[role, words[:500]] for role, words in seen["said"] if role != "system"][-6:])
         if refuse:
-            return self.send(400, {"error": {"type": "invalid_request_error", "message":
-                                             "An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'."}})
+            return self.send(400, {"error": {"type": "invalid_request_error", "message": language.REFUSAL}})
         if answers and reached("C"):
             time.sleep(3600)
-        text = "DONE" if answers else "OK"
-        call = {"id": f"call_{time.time_ns()}", "type": "function",
-                "function": {"name": name, "arguments": json.dumps(arguments)}}
-        base = {"id": "chatcmpl-1", "created": int(time.time()), "model": body.get("model", "scripted")}
-        usage = {"prompt_tokens": 10, "completion_tokens": 5, "total_tokens": 15}
-        reason = "tool_calls" if ask else "stop"
+        reply = (body, name if ask else None, arguments, "DONE" if answers else "OK")
         if not stream:
-            message = {"role": "assistant", "content": None if ask else text}
-            if ask:
-                message["tool_calls"] = [call]
-            return self.send(200, {**base, "object": "chat.completion", "usage": usage,
-                                   "choices": [{"index": 0, "message": message, "finish_reason": reason}]})
+            return self.send(200, language.whole(*reply))
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Transfer-Encoding", "chunked")
@@ -113,17 +257,13 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(f"{len(raw):x}\r\n".encode() + raw + b"\r\n")
             self.wfile.flush()
 
-        def event(choices, **extra):
-            chunk(b"data: " + json.dumps({**base, "object": "chat.completion.chunk", "choices": choices, **extra}).encode() + b"\n\n")
-
-        delta = {"role": "assistant", "content": None, "tool_calls": [{"index": 0, **call}]} if ask else {
-            "role": "assistant", "content": text}
-        event([{"index": 0, "delta": delta, "finish_reason": None}])
+        before, after = language.stream(*reply)
+        for event in before:
+            chunk(event)
         if ask and reached("A"):
             time.sleep(3600)
-        event([{"index": 0, "delta": {}, "finish_reason": reason}])
-        event([], usage=usage)
-        chunk(b"data: [DONE]\n\n")
+        for event in after:
+            chunk(event)
         chunk(b"")
 
 

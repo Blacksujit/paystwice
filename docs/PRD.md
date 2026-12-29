@@ -1,6 +1,7 @@
 # PRD: PaysTwice (working name)
 
-**Status**: approved by the founder 2026-12-29.
+**Status**: approved by the founder 2026-12-29. **Stopped 2026-12-30 by its own stop rule**: 1 of 6 agents has a bad cell, 2 were needed.
+The results are in [spec 002](../specs/002-three-more-agents/tasks.md), the write-up in [WRITEUP.md](./WRITEUP.md).
 **One line**: which AI agents pay twice when they crash, and one command to test yours.
 
 ## The problem

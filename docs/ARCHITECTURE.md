@@ -16,8 +16,7 @@ wrong in between was done by the agent.**
 ## Parts
 | Part | Job | Knows nothing about |
 |---|---|---|
-| `model.py` | plays a model: asks for one payment, says DONE once it has seen any answer | which agent is calling |
-| `protocols/` | the same script in each model language: OpenAI chat (exists), OpenAI Responses (Codex), Gemini | moments, grades |
+| `model.py` | plays a model: asks for one payment, says DONE once it has seen any answer. Speaks OpenAI chat, OpenAI Responses (Codex) and Gemini; each language only reads and writes, the rule is there once | which agent is calling |
 | `tool.py` | the bank: saves the payment, then answers. MCP over HTTP or stdio, plus plain `POST /pay` | agents, grades |
 | `run.py` | fresh folder, start, wait for the moment, kill, resume, count, write one line | grades, the page |
 | `agents/*.py` | one per agent: config, start, resume, how a refusal looks | everything else |
