@@ -1,4 +1,3 @@
-<!-- DRAFT, not published. Needs the founder's yes. -->
 # I killed six AI agents in the middle of a payment. One paid twice.
 
 An agent sends 40 dollars, and dies before it hears back: the machine runs out of memory, or a deploy stops it.
@@ -42,3 +41,5 @@ pay again. I did not test that.
 One release of each agent, one payment tool, hard kills only, a scripted model. This shows what the programs do, not how often it happens.
 Claude Code is not in the table; sha7doww has [an open report](https://github.com/anthropics/claude-code/issues/112826) about it.
 I built the test with Claude, which is made by the same company.
+
+Every run and the code to repeat it: [results](../results/runs.jsonl), [how to run it](../README.md).

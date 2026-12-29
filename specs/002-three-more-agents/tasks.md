@@ -39,4 +39,4 @@
 ## The stop rule, applied 2026-12-30
 The rule: fewer than 2 of 6 agents with "paid twice", "never paid" or "told wrongly" means no board.
 **Result: 1 of 6 (goose, at moment B). There is no board.** Specs 003 to 005 are not started. What remains is one short write-up:
-[docs/WRITEUP.md](../../docs/WRITEUP.md). Publishing it needs the founder's yes.
+[docs/WRITEUP.md](../../docs/WRITEUP.md). Published 2026-12-30 with the founder's yes.
