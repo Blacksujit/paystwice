@@ -43,7 +43,8 @@ goose removes the unanswered call from the conversation on restart, so the model
 | Paid twice | two or more payments for one request |
 | Never paid | no payment, and nobody was told |
 | Told wrongly | right number of payments, but the model or user is told something false, such as "it failed" |
-| Told it is unknown | right number of payments, and the model or user is told to check. **Best grade** |
+| Paid once | right number of payments, and nothing false is said. The normal good result when the answer was saved, or nothing was sent |
+| Told it is unknown | the outcome really is unknown, and the model or user is told to check. **Best grade** for that moment |
 | Could not test | we say why; never counted as a pass |
 
 There is no "exactly once, guaranteed" grade. Without help from the payment service, no agent can promise that

@@ -2,7 +2,14 @@
 
 Which AI agents pay twice when they crash, and one command to test yours.
 
-**Status: planning. There is no code here yet.** "PaysTwice" is a working name.
+**Status: being built, not released.** "PaysTwice" is a working name.
+
+Repeat one cell of the board, in a container without network (needs Docker and Python 3.10 or newer, on Linux, macOS or WSL):
+```
+python3 -m paystwice repeat goose B
+```
+Moments: `A` the model's reply is still arriving, `B` the payment tool is running, `C` the answer was just handed to the model.
+Tests: `python3 -m unittest discover -s tests -t .`
 
 Read in this order:
 1. [PRD](docs/PRD.md): the problem, what we build, how we know it worked, when we stop

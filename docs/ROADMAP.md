@@ -5,7 +5,7 @@ Updated 2026-12-29. The only roadmap. Founder's rule: no beta, launch the comple
 | Day | Work | Spec | Done when |
 |---|---|---|---|
 | 0 | PRD, architecture, specs, roadmap | all | ~~PRD approved~~; the rest pushed 2026-12-29 for review |
-| 1 | Three moments on goose, OpenClaw, Hermes | [001](../specs/001-kill-and-resume/spec.md) | 150 runs saved, bad cells explained |
+| 1 | Three moments on goose, OpenClaw, Hermes | [001](../specs/001-kill-and-resume/spec.md) | ~~150 runs saved, bad cells explained~~ done 2026-12-29: 1 of 3 agents has a bad cell |
 | 2 | opencode, Codex CLI, Gemini CLI | [002](../specs/002-three-more-agents/spec.md) | six rows, **stop rule applied** |
 | 3 | One command for your own agent, and the page | [003](../specs/003-test-your-own-agent/spec.md), [004](../specs/004-results-page/spec.md) | a stranger's agent tested from the README |
 | 4 | Clean-machine check, image, release files, launch 0.1.0 | [005](../specs/005-launch/spec.md) | public, with the founder's yes |

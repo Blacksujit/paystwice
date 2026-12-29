@@ -1,6 +1,16 @@
 # Learning ledger
 One line of what happened, one line of what we do now. Newest first.
 
+- **2026-12-29. Our model would have hidden an agent that forgot everything.** It asked for the payment even when the task was gone
+  from the conversation, so a total loss would have looked like "paid once".
+  → It asks only when the task is still there. A pretend agent that loses the task must come out as "never paid".
+- **2026-12-29. The grades had no name for a normal good result.** "Told it is unknown" was the only good grade, but at moments A and C
+  nothing is unknown. → New grade "paid once" in the PRD.
+- **2026-12-29. An agent's own version number can be wrong.** Hermes built from its v1.1.2 release says "vunknown (2026.9.24)".
+  → The version on the board is the release we pinned. What the agent reports is saved beside it.
+- **2026-12-29. A long run started on half-changed code.** The code is mounted into the container live, and a fix had failed just before.
+  The run was stopped before it saved a line. → Start a long run in its own step, after the tests, and do not touch the code until it ends.
+
 - **2026-12-29. "1 payment" can hide a test that never ran.** Hermes' kill cell ended with exit code 1 and showed the model
   nothing, which looked like a broken resume. Its output showed a deliberate refusal to re-run. An earlier trial run had the
   same count for a bad reason ("Session not found").
