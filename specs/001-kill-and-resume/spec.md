@@ -38,4 +38,4 @@ All three are triggered from our own model or tool, so no agent is changed.
 5. Given any finished cell, then one command repeats it.
 
 ## Not in scope
-Ctrl-C and polite shutdown, killing only one of an agent's processes, real models, new agents (R4), the page (R2).
+Ctrl-C and polite shutdown, killing only one of an agent's processes, real models, new agents (spec 002), the page (spec 004).

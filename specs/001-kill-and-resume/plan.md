@@ -22,7 +22,7 @@ Each fires once per run, so the resumed agent meets a normal model and tool.
 The number of payments is read just before the kill and again at the end.
 
 **D3. One small adapter per agent.** It says how to write the agent's config, start it, resume it, and recognise that the resume
-ran. Everything else is shared. R4 agents are then one new file each, plus a model protocol where needed.
+ran. Everything else is shared. The agents of spec 002 are then one new file each, plus a model protocol where needed.
 
 **D4. "Did the resume run?" has three answers**: the model was contacted again; the agent refused and said why; neither. Neither
 means "could not test". A refusal is recognised by a phrase kept in that agent's adapter, and the words are saved.

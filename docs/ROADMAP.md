@@ -1,24 +1,26 @@
 # PaysTwice roadmap (one page)
 
-Updated 2026-12-29. This is the only roadmap. Specs live in `specs/0NN-*`. When an item is done, strike it.
+Updated 2026-12-29. The only roadmap. Founder's rule: no beta, launch the complete first version in 3 to 4 days, then ship, break, iterate.
 
-| # | Item | Done when | State |
+| Day | Work | Spec | Done when |
 |---|---|---|---|
-| R0 | PRD, roadmap, rules | founder says yes | approved 2026-12-29 |
-| R1 | Three moments of death on goose, OpenClaw, Hermes (spec 001) | 9 cells, 10 runs each, every bad cell explained in source | spec, plan and tasks written; code next |
-| R2 | Results page and README for those three | every cell opens its proof; readable on a phone | |
-| R3 | One command to test your own agent | it reproduces the goose result, and tests one agent we did not prepare | |
-| R4 | Three more agents: opencode, Codex CLI, Gemini CLI | same rules as R1 | |
-| Gate | Stop rule: at least 2 of 6 agents with a bad cell | otherwise a short write-up, and stop | |
-| R5 | Grow to 8 to 10 agents | only if the gate passed | |
-| R6 | Publish: GitHub, PyPI, the page | founder's separate yes; affected maintainers handled as the founder decides | |
+| 0 | PRD, architecture, specs, roadmap | all | ~~PRD approved~~; the rest pushed 2026-12-29 for review |
+| 1 | Three moments on goose, OpenClaw, Hermes | [001](../specs/001-kill-and-resume/spec.md) | 150 runs saved, bad cells explained |
+| 2 | opencode, Codex CLI, Gemini CLI | [002](../specs/002-three-more-agents/spec.md) | six rows, **stop rule applied** |
+| 3 | One command for your own agent, and the page | [003](../specs/003-test-your-own-agent/spec.md), [004](../specs/004-results-page/spec.md) | a stranger's agent tested from the README |
+| 4 | Clean-machine check, image, release files, launch 0.1.0 | [005](../specs/005-launch/spec.md) | public, with the founder's yes |
 
-## Why these three next
-All three have an open licence (MIT, Apache-2.0, Apache-2.0) and more than 100,000 stars. opencode comes first because
-it should work with the scripted model we already have; the other two speak different model protocols, so each needs
-an adapter. None has been run yet.
+**Stop rule, end of day 2**: fewer than 2 of 6 agents with a bad cell means no board. Publish a short write-up instead.
 
-Claude Code waits: its repository shows no open licence, so its terms must be read first.
+The agents now come before the page, a change from the first roadmap: it puts the stop rule before the page is built, not after.
 
-## Later, only if people ask
-Real models, other kinds of stop (Ctrl-C, polite shutdown), checking the whole database instead of one payment.
+## What could make it longer
+1. **The three new agents.** None has been run yet, and two need a new model language. Limit: half a day each, then "could not test".
+2. **A new bad cell.** It has to be explained in the source before it is published.
+3. **Waiting for maintainers**, if we tell them first.
+
+Machine time is small: the 150 runs of day 1 should take about half an hour, going by the first 420.
+
+## After launch, by request
+More agents (Claude Code once its terms are read), Ctrl-C and polite stops, Windows without WSL, real models, checking the whole
+database with [nothingelse](https://github.com/Blacksujit/nothingelse).
