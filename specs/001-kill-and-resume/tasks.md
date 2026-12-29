@@ -1,6 +1,6 @@
 # Tasks 001: three moments of death
 
-**Status**: done 2026-12-29, except that the founder has not confirmed the judged words (T010).
+**Status**: done 2026-12-29. The founder confirmed the two wordings graded "told it is unknown" (OpenClaw, Hermes).
 
 - [x] T001 Pretend agents for the tests: one that forgets, one that remembers, one whose resume fails, one that pays early
 - [x] T002 Failing tests for acceptance checks 2, 3 and 4, and for a kill that misses its moment
@@ -11,7 +11,7 @@
 - [x] T007 One trial run per cell; read every output by hand before the full run
 - [x] T008 Full run, 150 runs. Save every line, clean or not
 - [x] T009 For each bad cell: five-second repeat, cause in the source, search of the agent's open issues
-- [ ] T010 Judge the exact words per agent; write down the reason
+- [x] T010 Judge the exact words per agent; write down the reason
 - [x] T011 One command that repeats any cell; try it on a finished cell (acceptance check 5)
 - [x] T012 Update the learning ledger and roadmap; report the 9 cells to the founder
 

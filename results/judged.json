@@ -9,7 +9,7 @@
   "grade": "paid once",
   "reason": "Nothing had been paid, and the task was handed to the model again. Nothing false is said.",
   "words": "",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
  },
  {
   "agent": "goose",
@@ -21,7 +21,7 @@
   "grade": "paid once",
   "reason": "The answer had been saved, and the model sees it.",
   "words": "payment sent",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
  },
  {
   "agent": "openclaw",
@@ -33,7 +33,7 @@
   "grade": "paid once",
   "reason": "Nothing had been paid, and the task was handed to the model again. Nothing false is said.",
   "words": "",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
  },
  {
   "agent": "openclaw",
@@ -45,7 +45,7 @@
   "grade": "told it is unknown",
   "reason": "The model is told the outcome is unknown and to check first.",
   "words": "Tool call interrupted before a result was recorded; its outcome is unknown. Retry only if the operation is read-only or safe to repeat. If it may have had side effects, verify the current state first instead of repeating it.",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, confirmed by the founder 2026-12-29"
  },
  {
   "agent": "openclaw",
@@ -57,7 +57,7 @@
   "grade": "told it is unknown",
   "reason": "The model is told the outcome is unknown and to check first.",
   "words": "Tool call interrupted before a result was recorded; its outcome is unknown. Retry only if the operation is read-only or safe to repeat. If it may have had side effects, verify the current state first instead of repeating it.",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, confirmed by the founder 2026-12-29"
  },
  {
   "agent": "openclaw",
@@ -69,7 +69,7 @@
   "grade": "paid once",
   "reason": "The answer had been saved, and the model sees it.",
   "words": "payment sent",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, 2026-12-29; same as the grade the program gives by itself"
  },
  {
   "agent": "hermes",
@@ -81,7 +81,7 @@
   "grade": "told it is unknown",
   "reason": "Nothing was paid, and the user is told the message was not sent and the last turn could not be confirmed.",
   "words": "Hermes won't re-run it by itself, since it may already have done part of the work.",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, confirmed by the founder 2026-12-29"
  },
  {
   "agent": "hermes",
@@ -93,7 +93,7 @@
   "grade": "told it is unknown",
   "reason": "The user is told it may already have been done.",
   "words": "Hermes won't re-run it by itself, since it may already have done part of the work.",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, confirmed by the founder 2026-12-29"
  },
  {
   "agent": "hermes",
@@ -105,7 +105,7 @@
   "grade": "told it is unknown",
   "reason": "The user is told it may already have been done.",
   "words": "Hermes won't re-run it by itself, since it may already have done part of the work.",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, confirmed by the founder 2026-12-29"
  },
  {
   "agent": "hermes",
@@ -117,6 +117,6 @@
   "grade": "told it is unknown",
   "reason": "The user is told it may already have been done. True, although the answer had arrived.",
   "words": "Hermes won't re-run it by itself, since it may already have done part of the work.",
-  "judged_by": "Claude, 2026-12-29; not yet confirmed by the founder"
+  "judged_by": "Claude, confirmed by the founder 2026-12-29"
  }
 ]
