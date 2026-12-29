@@ -1,0 +1,12 @@
+# PaysTwice
+
+Which AI agents pay twice when they crash, and one command to test yours.
+
+**Status: planning. There is no code here yet.** "PaysTwice" is a working name.
+
+Read in this order:
+1. [PRD](docs/PRD.md): the problem, what we build, how we know it worked, when we stop
+2. [Roadmap](docs/ROADMAP.md): what comes first, on one page
+3. [Spec 001](specs/001-kill-and-resume/spec.md): the first piece of work, with its [research notes](specs/001-kill-and-resume/research.md)
+4. [Project rules](.specify/memory/constitution.md)
+5. [Learning ledger](docs/LEARNING.md): mistakes and what we changed because of them

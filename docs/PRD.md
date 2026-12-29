@@ -1,0 +1,71 @@
+# PRD: PaysTwice (working name)
+
+**Status**: approved by the founder 2026-12-29.
+**One line**: which AI agents pay twice when they crash, and one command to test yours.
+
+## The problem
+An agent sends a payment, and dies before it hears back: a deploy, a full disk, a laptop going to sleep.
+You start it again. Does it know it already paid?
+
+Some do and some don't, and nothing on the outside tells you which. We killed three popular agents at that
+moment, 10 times each per connection type:
+
+| Agent | What happened after restart |
+|---|---|
+| goose v1.64.0 | paid again, every time |
+| OpenClaw 2026.12.23 | paid once; the model is told "its outcome is unknown", verify first |
+| Hermes v1.1.2 | paid once; refuses to re-run and tells the user it "may already have done part of the work" |
+
+Hermes over the second connection type (stdio) had finished 4 of its 10 runs when this was pushed, all paid once.
+
+goose removes the unanswered call from the conversation on restart, so the model never learns it had started.
+
+## Who it is for
+1. People who let an agent do things that can't be undone (pay, email, delete) and must pick one.
+2. People who build agents and want to know before their users do.
+
+## From first principles
+- **Input**: an agent, the command that starts it, the command that resumes it.
+- **What we control**: the model and the payment tool. Both are ours and scripted, so the agent program is the
+  only thing that can cause a second payment.
+- **Truth**: the number of rows in the bank's own table. Never what the agent says.
+- **Output**: for each moment of death, how many payments there were, and the exact words the agent passed on.
+
+## What we build
+1. **The board**: a page with one row per agent and one column per moment of death. Every cell opens its proof:
+   version, counts, exact words, and the command that repeats it.
+2. **The command**: the same test for your own agent, with a pass or fail exit code for CI.
+
+## The grades
+| Grade | Meaning |
+|---|---|
+| Paid twice | two or more payments for one request |
+| Never paid | no payment, and nobody was told |
+| Told wrongly | right number of payments, but the model or user is told something false, such as "it failed" |
+| Told it is unknown | right number of payments, and the model or user is told to check. **Best grade** |
+| Could not test | we say why; never counted as a pass |
+
+There is no "exactly once, guaranteed" grade. Without help from the payment service, no agent can promise that
+(Rubicon paper, in [research notes](../specs/001-kill-and-resume/research.md)).
+
+## How we know it worked
+- A stranger can repeat any cell with one copied command and get the same result.
+- The command tests an agent we have never seen, given only its start and resume commands.
+- After launch (needs a separate yes): in 30 days, at least one agent's maintainers fix or answer a cell, and at
+  least one person we don't know runs the command on their own agent. Stars are the hope, not the test.
+
+## Stop rule, set before the runs
+Test 6 agents at 3 moments. If fewer than 2 of the 6 get "paid twice", "never paid" or "told wrongly", there is no
+board worth visiting: publish one short write-up instead and stop.
+
+## Not in scope
+Real AI models, how often this happens in real life, timeouts as a headline (they came out the same in all three
+agents), ranking agents overall, fixing agents, a hosted service, accounts, anything paid.
+
+## Risks, said openly
+- **It aims at stars, not income.** Nothing here has shown that people would pay.
+- **Someone is close.** GitHub user sha7doww has reported this bug family in four agents with the same method.
+  We credit them. No public board of theirs was seen; one could appear.
+- **A wrong cell harms a real project.** So: 10 runs, a control run, the cause found in source, raw logs published.
+- **A scripted model shows what the program does, not how a real model reacts.** The page says so at the top.
+- **The tests were written with Claude.** If Claude Code is ever on the board, the page must say that too.
