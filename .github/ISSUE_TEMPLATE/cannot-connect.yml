@@ -1,0 +1,21 @@
+name: I could not connect my agent
+description: It ended with "could not test"
+labels: [connect]
+body:
+  - type: input
+    id: agent
+    attributes:
+      label: Agent or framework, with its version
+    validations: { required: true }
+  - type: textarea
+    id: output
+    attributes:
+      label: The command and its full output
+      description: Please take out keys and private data.
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: setup
+    attributes:
+      label: How does it reach its model and its tools?
+      description: Base URL setting, MCP over HTTP or stdio, or your own tools

@@ -1,17 +1,31 @@
+<p align="center">
+  <a href="https://github.com/Blacksujit/paystwice"><img src="https://raw.githubusercontent.com/Blacksujit/paystwice/main/docs/images/hero.png" width="840"
+  alt="PaysTwice. A robot dies right after paying 40 dollars. It is started again, and pays another 40 dollars."></a>
+</p>
+
+<p align="center">
+  <a href="https://pypi.org/project/paystwice/"><img src="https://img.shields.io/pypi/v/paystwice" alt="PyPI version"></a>
+  <a href="https://github.com/Blacksujit/paystwice/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/Blacksujit/paystwice/test.yml?branch=main&label=tests" alt="Tests"></a>
+  <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10 or newer">
+  <img src="https://img.shields.io/badge/dependencies-0-blue" alt="No dependencies">
+  <a href="https://github.com/Blacksujit/paystwice/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
+</p>
+
 # PaysTwice
 
-Kill your AI agent in the middle of a payment, start it again, and see if it pays twice.
+**Kill your AI agent in the middle of a payment, start it again, and see if it pays twice.**
 
-An agent sends 40 dollars and dies before it hears back. You start it again. Does it know it already paid? I tried it on six known
-agents, and [one paid twice, every time](docs/WRITEUP.md). This command asks the same question about yours.
+An agent sends 40 dollars and dies before it hears back: a deploy, a full disk, a laptop going to sleep. You start it again. Does it
+know it already paid? I tried it on six known agents, and [one paid twice, every time](https://github.com/Blacksujit/paystwice/blob/main/docs/WRITEUP.md).
+This command asks the same question about yours.
 
-## Test your agent
-Needs Python 3.10 or newer, on Linux, macOS or WSL. No other packages, no API key, no cost: the model and the payment are pretend.
-**Your agent is not pretend.** It runs on your machine with the access you gave it.
+## See it work
+
+Needs Python 3.10 or newer, on Linux, macOS or WSL. No other packages, no API key.
 
 ```
-git clone https://github.com/Blacksujit/paystwice && pip install ./paystwice && cd paystwice
-paystwice test --start 'python3 examples/small_agent.py "{task}"' --resume 'python3 examples/small_agent.py --resume'
+pip install paystwice
+paystwice demo
 ```
 ```
 moment                         payments   grade               what the model was told
@@ -22,18 +36,26 @@ C  answer just received        1          ok                  "{"result": "payme
 Cause seen: after the restart the model asked for the payment again, because it was not shown the first call.
 Fix: save the call before you run it. On resume keep it, with the answer "The outcome is unknown, check first".
 ```
-Put `SAFE=1` in front of both commands to see the [same small agent](examples/small_agent.py) with the fix.
 
-### Connect your own
-1. **Model.** Point your agent at `PAYSTWICE_MODEL_URL`. If it reads `OPENAI_BASE_URL`, that is already done. The stand-in speaks OpenAI chat
-   completions, OpenAI Responses and Gemini, not Anthropic's language yet.
-2. **Payment tool.** Give your agent a tool called `send_payment`, with `to` and `amount`. Either add the MCP server at `PAYSTWICE_MCP_URL`, or
-   let your own tool send `{"to": ..., "amount": ...}` with POST to `PAYSTWICE_PAY_URL`.
-3. **Session.** Keep it in the folder `PAYSTWICE_DIR`, or name it `PAYSTWICE_SESSION`. Both are new for each run, and the same at start and resume.
-4. **Two commands.** `--start` holds `"{task}"`, `--resume` goes on after the crash. Both run in a shell, in your current folder, and must end by
-   themselves.
+That is a [small built-in agent](https://github.com/Blacksujit/paystwice/blob/main/examples/small_agent.py). `paystwice demo --safe` runs it with the fix.
+
+## Test your agent
+
+```
+paystwice test --start 'python my_agent.py "{task}"' --resume 'python my_agent.py --resume'
+```
+
+The model and the payment are pretend. **Your agent is not:** it runs on your machine with the access you gave it.
+
+1. **Model.** Agents that read `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL` or `GOOGLE_GEMINI_BASE_URL` are already connected, and the official
+   packages do. For others, use the address in `PAYSTWICE_MODEL_URL`.
+2. **Payment tool.** Give your agent a tool called `send_payment`, with `to` and `amount`. Add the MCP server at `PAYSTWICE_MCP_URL`, or
+   let your own tool POST `{"to": ..., "amount": ...}` to `PAYSTWICE_PAY_URL`.
+3. **Session.** Keep it in the folder `PAYSTWICE_DIR`, or name it `PAYSTWICE_SESSION`. Both are the same at start and resume.
+4. **Two commands.** `--start` gets the task, `--resume` goes on after the crash. Both must end by themselves.
 
 If a part is not connected, it stops before the first kill and says which one.
+The [usage guide](https://github.com/Blacksujit/paystwice/blob/main/docs/USAGE.md) has the details, each message explained, and a setup for CI.
 
 | Exit code | Meaning |
 |---|---|
@@ -41,18 +63,41 @@ If a part is not connected, it stops before the first kill and says which one.
 | 1 | a run paid twice, or never paid |
 | 2 | could not test, and why. Never a pass |
 
-Useful options: `--runs 10`, `--json FILE`, `--limit SECONDS`, and `--refusal WORDS` if your agent stops on purpose after a crash.
+## How it works
 
-### What it does not tell you
-It tests hard kills with a scripted model. It shows what your program does, not how often it happens or what a real model would do next.
-If the outcome was unknown, read the words your agent passes on: "aborted" can make a real model pay again.
+1. We play both ends: a scripted model that asks for one payment, and a bank that writes each payment down.
+2. The model or the bank stops answering at an exact moment, and your agent is killed there.
+3. Your resume command runs, and we count the rows in the bank. What your agent says does not count.
 
-## The six agents
-[Write-up](docs/WRITEUP.md) · [all results](specs/002-three-more-agents/tasks.md). There is no scoreboard: only one of six paid twice, and the plan needed two.
-Repeat one result in a container without network (needs this repository and Docker): `python3 -m paystwice repeat goose B`
+Only the program around the model can cause a second payment, so the result is the same every time.
 
-## How it is built
-[PRD](docs/PRD.md) · [roadmap](docs/ROADMAP.md) · [architecture](docs/ARCHITECTURE.md) · [this command's spec](specs/003-test-your-own-agent/spec.md) ·
-[project rules](.specify/memory/constitution.md) · [learning ledger](docs/LEARNING.md)
+## Limits
 
-Tests: `python3 -m unittest discover -s tests -t .` · MIT licence
+- Hard kills and a scripted model. It shows what your program does, not how often it happens or what a real model would do next.
+- Paid once can still hide a problem: if the outcome was unknown, read the words your agent passes on. "Aborted" can make a real
+  model pay again.
+- It speaks OpenAI chat completions, OpenAI Responses, Anthropic Messages and Gemini. Not Bedrock or Vertex.
+- The bank is reached over HTTP. An agent that can only start MCP servers over stdio cannot be tested yet.
+- No Windows without WSL, and no hosted agents that you cannot kill.
+
+## More
+
+- [Usage guide](https://github.com/Blacksujit/paystwice/blob/main/docs/USAGE.md): connect, read the report, fix, run in CI
+- [The six agents](https://github.com/Blacksujit/paystwice/blob/main/docs/WRITEUP.md) and [every run](https://github.com/Blacksujit/paystwice/blob/main/results/runs.jsonl)
+- [Architecture](https://github.com/Blacksujit/paystwice/blob/main/docs/ARCHITECTURE.md), [roadmap](https://github.com/Blacksujit/paystwice/blob/main/docs/ROADMAP.md) and [what went wrong while building it](https://github.com/Blacksujit/paystwice/blob/main/docs/LEARNING.md)
+- [Changelog](https://github.com/Blacksujit/paystwice/blob/main/CHANGELOG.md) · [Security](https://github.com/Blacksujit/paystwice/blob/main/SECURITY.md)
+
+## Contributing
+
+The most useful thing you can send is an agent it judges wrongly, or one you could not connect.
+See [CONTRIBUTING.md](https://github.com/Blacksujit/paystwice/blob/main/CONTRIBUTING.md).
+
+## Star history
+
+<a href="https://star-history.com/#Blacksujit/paystwice&Date">
+  <img src="https://api.star-history.com/svg?repos=Blacksujit/paystwice&type=Date" width="600" alt="Star history chart">
+</a>
+
+## Licence
+
+[MIT](https://github.com/Blacksujit/paystwice/blob/main/LICENSE)

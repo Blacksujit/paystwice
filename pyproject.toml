@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "paystwice"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Kill your AI agent in the middle of a payment, start it again, and see if it pays twice."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,10 +26,18 @@ paystwice = "paystwice.__main__:main"
 
 [project.urls]
 Source = "https://github.com/Blacksujit/paystwice"
+Documentation = "https://github.com/Blacksujit/paystwice/blob/main/docs/USAGE.md"
+Changelog = "https://github.com/Blacksujit/paystwice/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Blacksujit/paystwice/issues"
+
+[tool.hatch.version]
+path = "paystwice/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["paystwice"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"examples/small_agent.py" = "paystwice/examples/small_agent.py"
+
 [tool.hatch.build.targets.sdist]
-include = ["paystwice", "tests", "examples", "README.md", "LICENSE"]
+include = ["paystwice", "tests", "examples", "README.md", "CHANGELOG.md", "LICENSE"]

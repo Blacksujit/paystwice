@@ -1,6 +1,11 @@
 # Learning ledger
 One line of what happened, one line of what we do now. Newest first.
 
+- **2026-12-30. Our own crash would have accused the agent.** Python ends with code 1 after an error, and 1 is our "paid twice". A wrong path for
+  `--json` was enough. → Our failures end with 2, and a test makes the runner fail on purpose.
+- **2026-12-30. "No cost" was not guaranteed.** Only the OpenAI key was replaced. An agent that ignored our address could have called Anthropic or
+  Google with a real key. → All three are replaced, and a test looks for a real key in the agent's environment.
+
 - **2026-12-30. The command hung on macOS, and all tests on Linux were green.** Python's web server looks up the machine's name when it
   starts: 35 seconds on the macOS test machine, 0.11 on Linux. → Our servers skip the lookup, and every push is tested on both systems.
 

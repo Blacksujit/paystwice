@@ -1,4 +1,4 @@
-"""paystwice test: your own agent, on this machine. paystwice repeat goose B: one of the six agents, in a container.
+"""paystwice demo: see it work. paystwice test: your own agent, on this machine. paystwice repeat goose B: one of the six, in a container.
 
 repeat, board and table need this repository, and Docker. Linux, macOS or WSL.
 """
@@ -11,7 +11,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from . import mine
+from . import __version__, mine
 from .grade import grade_cell
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,10 +63,14 @@ def load(path):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="paystwice")
+    parser = argparse.ArgumentParser(prog="paystwice", description="Kill your AI agent in the middle of a payment, start it again, and see if it pays twice.")
+    parser.add_argument("--version", action="version", version=f"paystwice {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
+    shown = commands.add_parser("demo", help="test a small built-in agent that pays twice")
+    shown.add_argument("--safe", action="store_true", help="the same agent with the fix")
     own = commands.add_parser("test", help="kill and resume your own agent, on this machine",
-                              description="Exit code 0: nothing bad. 1: paid twice or never paid. 2: could not test.")
+                              description="Exit code 0: nothing bad. 1: paid twice or never paid. 2: could not test.",
+                              epilog="How to connect your agent: https://github.com/Blacksujit/paystwice/blob/main/docs/USAGE.md")
     own.add_argument("--start", required=True, help="command that starts your agent; {task} becomes the task")
     own.add_argument("--resume", required=True, help="command that goes on after a crash")
     own.add_argument("--runs", type=int, default=3, help="runs per moment (default 3)")
@@ -89,6 +93,8 @@ def main():
     options = parser.parse_args()
     if getattr(options, "runs", 1) < 1 or getattr(options, "limit", 1) < 1:
         parser.error("--runs and --limit must be at least 1")
+    if options.command == "demo":
+        sys.exit(mine.demo(options.safe))
     if options.command == "test":
         try:
             re.compile(options.refusal or "")

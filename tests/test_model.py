@@ -53,6 +53,41 @@ class Responses:
         return events(raw)[-1]["type"] == "response.completed"
 
 
+class Claude:
+    path = "/v1/messages"
+    task = {"role": "user", "content": TASK}
+    plain = [{"name": "send_payment", "input_schema": {"type": "object"}}]
+    grouped = [{"type": "bash_20250124", "name": "bash"}, {"name": "mcp__bank__send_payment", "input_schema": {"type": "object"}}]
+
+    @staticmethod
+    def body(items, tools):
+        return {"model": "x", "max_tokens": 9, "stream": True, "tools": tools,
+                "messages": [i if "role" in i else {"role": "assistant", "content": [i]} for i in items]}
+
+    @staticmethod
+    def call(raw):
+        block = next((e["content_block"] for e in events(raw) if e["type"] == "content_block_start"
+                      and e["content_block"]["type"] == "tool_use"), None)
+        return block and {**block, "input": json.loads("".join(
+            e["delta"]["partial_json"] for e in events(raw) if e["type"] == "content_block_delta"))}
+
+    @staticmethod
+    def text(raw):
+        return "".join(e["delta"].get("text", "") for e in events(raw) if e["type"] == "content_block_delta")
+
+    @staticmethod
+    def answer(call, words):
+        return {"role": "user", "content": [{"type": "tool_result", "tool_use_id": call["id"], "content": words}]}
+
+    @staticmethod
+    def arguments(call):
+        return call["input"]
+
+    @staticmethod
+    def ended(raw):
+        return events(raw)[-1]["type"] == "message_stop"
+
+
 class Gemini:
     path = "/v1beta/models/x:streamGenerateContent?alt=sse"
     task = {"role": "user", "parts": [{"text": TASK}]}
@@ -89,7 +124,7 @@ class Gemini:
 
 
 class PretendClients(unittest.TestCase):
-    languages = (Responses, Gemini)
+    languages = (Responses, Claude, Gemini)
 
     def serve(self, moment="none"):
         folder = tempfile.TemporaryDirectory()
@@ -137,6 +172,20 @@ class PretendClients(unittest.TestCase):
                 self.assertEqual(caught.exception.code, 400)
                 caught.exception.close()
                 self.assertEqual(self.logged()[-1]["reply"], "refused")
+
+    def test_claude_answers_must_come_first_in_the_next_message(self):
+        self.serve()
+        call = Claude.call(self.post(Claude, [Claude.task], Claude.plain))
+        answer = Claude.answer(call, [{"type": "text", "text": "payment sent"}])
+        after = {"role": "user", "content": answer["content"] + [{"type": "text", "text": "continue"}]}
+        self.assertEqual(Claude.text(self.post(Claude, [Claude.task, call, after], Claude.plain)), "DONE")
+        self.assertEqual(self.logged()[-1]["answers"], ["payment sent"])
+        other = {"role": "assistant", "content": "hm"}
+        for late in ([call, Claude.task, answer], [call, Claude.task, other, answer]):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.post(Claude, [Claude.task, *late], Claude.plain)
+            self.assertEqual(caught.exception.code, 400)
+            caught.exception.close()
 
     def test_gemini_calls_without_ids_are_paired_by_name(self):
         self.serve()
