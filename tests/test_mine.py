@@ -159,6 +159,16 @@ class YourOwnAgent(unittest.TestCase):
             done = subprocess.run([sys.executable, "-m", "paystwice", "demo", *more], cwd=ROOT, capture_output=True, text=True, timeout=120)
             self.assertEqual(done.returncode, expected, done.stdout + done.stderr)
             self.assertIn(words, done.stdout)
+            self.assertNotIn("small_agent.py", done.stdout)
+            self.assertNotIn("\033", done.stdout)
+
+    def test_colour_is_for_terminals_only(self):
+        for terminal, env, expected in ((True, {}, "\033[1;31mPAID TWICE\033[0m"), (True, {"NO_COLOR": "1"}, "PAID TWICE"),
+                                        (False, {}, "PAID TWICE")):
+            with mock.patch.dict(os.environ, env), mock.patch.object(sys, "stdout", mock.Mock(isatty=lambda: terminal)):
+                if not env:
+                    os.environ.pop("NO_COLOR", None)
+                self.assertEqual(mine.paint("PAID TWICE", "PAID TWICE"), expected)
 
     def test_agent_text_cannot_control_the_terminal(self):
         code, out = self.command("--start", r"printf '\033[2Jhello'", "--resume", "true")
