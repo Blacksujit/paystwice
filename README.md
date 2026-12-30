@@ -85,12 +85,6 @@ Only the program around the model can cause a second payment, so the result is t
 The most useful thing you can send is an agent it judges wrongly, or one you could not connect.
 See [CONTRIBUTING.md](https://github.com/Blacksujit/paystwice/blob/main/CONTRIBUTING.md).
 
-## Star history
-
-<a href="https://star-history.com/#Blacksujit/paystwice&Date">
-  <img src="https://api.star-history.com/svg?repos=Blacksujit/paystwice&type=Date" width="600" alt="Star history chart">
-</a>
-
 ## Licence
 
 [MIT](https://github.com/Blacksujit/paystwice/blob/main/LICENSE)
