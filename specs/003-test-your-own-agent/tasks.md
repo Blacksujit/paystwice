@@ -5,7 +5,7 @@
 - [x] `paystwice test`: control check, report, exit codes
 - [x] Package, example, README, workflow for Linux and macOS
 - [x] Check 1 on Linux: 11 tests through the real command line
-- [ ] Check 1 on macOS: runs for the first time when the workflow is pushed
+- [x] Check 1 on macOS: passes on Python 3.10 and 3.14 since 2026-12-30. The first try hung, see the learning ledger
 - [x] Check 2: `llm` 0.38, a command-line tool we did not write, connected with the README's four steps, no code of ours changed
 - [x] Check 3: a process we did not start survives (test_run.py)
 - [x] Check 4: each setup mistake has its own message

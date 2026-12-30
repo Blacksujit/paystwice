@@ -1,6 +1,9 @@
 # Learning ledger
 One line of what happened, one line of what we do now. Newest first.
 
+- **2026-12-30. The command hung on macOS, and all tests on Linux were green.** Python's web server looks up the machine's name when it
+  starts: 35 seconds on the macOS test machine, 0.11 on Linux. → Our servers skip the lookup, and every push is tested on both systems.
+
 - **2026-12-30. The same double payment has two causes with different fixes.** The model asks again, or the program runs the saved call again
   by itself. → Record who asked, and print the fix for the cause that was seen.
 - **2026-12-30. "Could not test" was a finding for a real user.** An outside agent showed the model a call without an answer, which real
