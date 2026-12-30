@@ -1,6 +1,7 @@
 # PaysTwice roadmap (one page)
 
-**Now: spec 003, one command for your own agent, restarted 2026-12-30. The board and its page (004) stay stopped.**
+**Now: release 0.1.0 of the command for your own agent (spec 003). Built, tested and documented 2026-12-30; publishing needs the founder's
+yes ([steps](./RELEASING.md)). The board and its page (004) stay stopped.**
 
 **2026-12-30: no board. 1 of 6 agents has a bad cell, 2 were needed. Days 3 and 4 are replaced by one short write-up.**
 
@@ -26,5 +27,5 @@ The agents now come before the page, a change from the first roadmap: it puts th
 Machine time is small: the 150 runs of day 1 should take about half an hour, going by the first 420.
 
 ## After launch, by request
-More agents (Claude Code once its terms are read), Ctrl-C and polite stops, Windows without WSL, real models, checking the whole
+MCP over stdio for your own agent, tested recipes for the big frameworks, Bedrock and Vertex. More agents (Claude Code once its terms are read), Ctrl-C and polite stops, Windows without WSL, real models, checking the whole
 database with [nothingelse](https://github.com/Blacksujit/nothingelse).

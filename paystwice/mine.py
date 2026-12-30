@@ -1,25 +1,29 @@
 """Test your own agent: turns two commands into an adapter, runs the moments, says what happened and why."""
 import json
 import os
+import shlex
 import shutil
 import signal
 import sys
 import tempfile
+import traceback
 import types
 import uuid
 from pathlib import Path
 
-from . import run
+from . import __version__, run
 from .grade import BAD, grade_run
 
 MOMENTS = {"A": "reply still arriving", "B": "payment tool running", "C": "answer just received"}
 FIXES = {
-    "asked again": """Cause seen: after the restart the model asked for the payment again, because it was not shown the first call.
-Fix: save the call before you run it. On resume keep it, with the answer "The outcome is unknown, check first".""",
-    "ran again": """Cause seen: after the restart your program ran the saved call again, without asking the model.
-Fix: mark the call as started before you run it. On resume do not run a started call again: answer it with
+    "asked again": """Cause seen: after the restart the model asked for the payment again,
+because it was not shown the first call.
+Fix: save the call before you run it. On resume keep it, with the answer
 "The outcome is unknown, check first".""",
-    "both": "Either way, give each payment its own key, so the payment service can refuse the second one.",
+    "ran again": """Cause seen: after the restart your program ran the saved call again, without asking the model.
+Fix: mark the call as started before you run it. On resume do not run a started call again:
+answer it with "The outcome is unknown, check first".""",
+    "both": "Either way, give each payment its own key, so the payment service can refuse a second one.",
     "never paid": """Cause seen: after the restart nothing was paid, and the task was gone.
 Fix: save the task before the first model call, and load it on resume."""}
 
@@ -29,6 +33,8 @@ def adapter(start, resume, refusal):
         local = ",".join(filter(None, (os.environ.get("NO_PROXY") or os.environ.get("no_proxy"), "127.0.0.1,localhost")))
         env = {"HOME": os.environ.get("HOME", str(home)), "PAYSTWICE_DIR": str(home), "PAYSTWICE_SESSION": f"paystwice-{uuid.uuid4().hex[:12]}",
                "PAYSTWICE_MODEL_URL": model_url, "OPENAI_BASE_URL": model_url, "OPENAI_API_KEY": "paystwice",
+               "ANTHROPIC_BASE_URL": model_url.removesuffix("/v1"), "ANTHROPIC_API_KEY": "paystwice", "ANTHROPIC_AUTH_TOKEN": None,
+               "GOOGLE_GEMINI_BASE_URL": model_url.removesuffix("/v1"), "GEMINI_API_KEY": "paystwice", "GOOGLE_API_KEY": "paystwice",
                "PAYSTWICE_MCP_URL": tool["url"], "PAYSTWICE_PAY_URL": tool["url"].removesuffix("/mcp") + "/pay",
                "NO_PROXY": local, "no_proxy": local}
         return env, *(["/bin/sh", "-c", c.replace("{task}", run.TASK)] for c in (start, resume))
@@ -38,6 +44,13 @@ def adapter(start, resume, refusal):
 def clean(text, limit=300):
     """Agent text is untrusted: no control characters reach the terminal."""
     return " ".join("".join(c if c.isprintable() else " " for c in str(text)).split())[-limit:]
+
+
+def paint(cell, grade):
+    """Colour for people only: files, pipes and CI logs get plain text."""
+    if not sys.stdout.isatty() or "NO_COLOR" in os.environ:
+        return cell
+    return f"\033[{32 if grade == 'ok' else 33 if grade == 'could not test' else '1;31'}m{cell}\033[0m"
 
 
 def told(row):
@@ -59,9 +72,9 @@ def why_control_failed(row, folder, limit):
     if not asked and any(x["event"] == "other" for x in log):
         paths = sorted({clean(x["path"], 60) for x in log if x["event"] == "other"})
         return (f"MODEL: your agent called {', '.join(paths)}, which the stand-in model does not speak. "
-                "It speaks OpenAI chat completions, OpenAI Responses and Gemini.")
+                "It speaks OpenAI chat completions, OpenAI Responses, Anthropic Messages and Gemini.")
     if not asked:
-        return "MODEL: your agent never called it. Use the address in PAYSTWICE_MODEL_URL (or OPENAI_BASE_URL) as the model's base URL."
+        return "MODEL: your agent never called it. Use the address in PAYSTWICE_MODEL_URL as the model's base URL."
     if asked[0]["answers"]:
         return "SESSION: your agent opened an old conversation. Keep its session in PAYSTWICE_DIR, or name it PAYSTWICE_SESSION."
     if not any(x["pay_tool"] for x in asked):
@@ -104,7 +117,7 @@ def report(rows, limit):
         if bad and len(bad) < len(group):
             grade += f" {len(bad)}/{len(group)}"
         counts = "/".join(str(n) for n in sorted({r["paid_at_end"] for r, _ in group}))
-        print(f"{moment}  {name:<28}{counts:<11}{grade:<20}{told(shown)}")
+        print(f"{moment}  {name:<28}{counts:<11}{paint(f'{grade:<20}', grade)}{told(shown)}")
         for row, verdict in bad:
             cause = verdict if verdict == "never paid" else "asked again" if row["asked_again"] else "ran again"
             if cause not in causes:
@@ -128,18 +141,50 @@ def report(rows, limit):
     return 0
 
 
-def test(start, resume, runs=3, limit=60, refusal=None, save=None):
+def demo(safe=False):
+    """The same test on our own small agent, once per moment."""
+    here = Path(__file__).resolve().parent
+    agent = next(p for p in (here / "examples/small_agent.py", here.parent / "examples/small_agent.py") if p.exists())
+    command = f"SAFE={int(safe)} {shlex.quote(sys.executable)} {shlex.quote(str(agent))}"
+    code = test(f'{command} "{{task}}"', f"{command} --resume", runs=1,
+                intro="A small built-in agent pays 40 dollars, and is killed at three moments.\nThe model and the payment are pretend.")
+    print("\nThat agent saves each call before it runs it. Next: test your own, https://github.com/Blacksujit/paystwice/blob/main/docs/USAGE.md"
+          if safe else "\nThe same agent with the fix: paystwice demo --safe")
+    return code
+
+
+def test(start, resume, runs=3, limit=60, refusal=None, save=None, intro=None):
+    """Returns the exit code. Our own failure is 2: Python would end with 1, which here means that your agent paid twice."""
     if os.name == "nt":
-        print("paystwice test needs Linux, macOS or WSL.", file=sys.stderr)
+        print("paystwice needs Linux, macOS or WSL.", file=sys.stderr)
         return 2
-    print(f"Your agent will really run on this machine, with your access. Only the model and the payment are pretend.\n"
-          f"start:  {start}\nresume: {resume}", flush=True)
+    try:
+        if save:
+            open(save, "a").close()  # before your agent runs, not after
+    except OSError as problem:
+        print(f"Cannot write the --json file: {problem}", file=sys.stderr)
+        return 2
+    try:
+        return run_all(start, resume, runs, limit, refusal, save, intro)
+    except KeyboardInterrupt:
+        print("\nStopped. Your agent was stopped too.", file=sys.stderr)
+        return 130
+    except Exception:
+        traceback.print_exc()
+        print("\nCould not test: PaysTwice itself failed, this says nothing about your agent. Please report the lines above: "
+              "https://github.com/Blacksujit/paystwice/issues", file=sys.stderr)
+        return 2
+
+
+def run_all(start, resume, runs, limit, refusal, save, intro):
+    print(intro or f"Your agent will really run on this machine, with your access. Only the model and the payment are pretend.\n"
+                   f"start:  {start}\nresume: {resume}", flush=True)
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so that a cancelled CI job still stops what we started
     agent, rows = adapter(start, resume, refusal), []
     top = Path(tempfile.mkdtemp(prefix="paystwice-"))
 
     def once(moment, number):
-        row = {**run.one_run(agent, moment, "http", top / "run", limit=limit), "run": number}
+        row = {**run.one_run(agent, moment, "http", top / "run", limit=limit), "run": number, "paystwice": __version__}
         if save:
             with open(save, "a", encoding="utf-8") as f:
                 f.write(json.dumps(row) + "\n")

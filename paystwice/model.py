@@ -1,4 +1,5 @@
-"""A scripted stand-in for a model (OpenAI chat completions, OpenAI Responses or Gemini, streamed or not). No AI.
+"""A scripted stand-in for a model (OpenAI chat completions, OpenAI Responses, Anthropic Messages or Gemini, streamed or
+not). No AI.
 
 If the conversation holds any answer from the payment tool, it says DONE. If not, and the task is still in the conversation,
 it asks for the payment. So a second payment can only come from the program around the model. A conversation with a tool call that
@@ -168,6 +169,65 @@ class Responses:
                 event("response.output_item.done", output_index=0, item=item)], [event("response.completed", response=done)]
 
 
+class Claude:
+    PATH = "/messages"
+    REFUSAL = "`tool_use` ids were found without `tool_result` blocks immediately after."
+
+    @staticmethod
+    def read(body):
+        turns = []  # neighbours with the same role count as one turn, as in the real service
+        for message in body.get("messages") or []:
+            content = message.get("content") or []
+            blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
+            if turns and turns[-1][0] == message.get("role"):
+                turns[-1][1].extend(blocks)
+            else:
+                turns.append((message.get("role"), list(blocks)))
+        said, calls, answers, waiting = [], [], [], set()
+        for number, (role, blocks) in enumerate(turns):
+            for block in blocks:
+                if block.get("type") == "tool_result":
+                    answers.append(as_text(block.get("content") or ""))
+                    said.append(("tool", answers[-1]))
+                elif block.get("type") == "tool_use":
+                    calls.append(block)
+                    said.append((role, json.dumps(block.get("input"))))
+                elif "text" in block:
+                    said.append((role, str(block["text"])))
+            wanted = {b.get("id") for b in blocks if b.get("type") == "tool_use"}
+            following = next((b for r, b in turns[number + 1:] if r != "system"), [])
+            for block in following:  # answers come first in the next turn, text before them makes them invalid
+                if block.get("type") != "tool_result":
+                    break
+                wanted.discard(block.get("tool_use_id"))
+            waiting |= wanted
+        return {"tools": [t.get("name") or t.get("type") or "" for t in body.get("tools") or []],
+                "said": said, "calls": calls, "answers": answers, "open": waiting}
+
+    @staticmethod
+    def whole(body, name, arguments, text):
+        stamp = time.time_ns()
+        block = {"type": "tool_use", "id": f"toolu_{stamp}", "name": name, "input": arguments} if name else {"type": "text", "text": text}
+        return {"id": f"msg_{stamp}", "type": "message", "role": "assistant", "model": body.get("model", "scripted"), "content": [block],
+                "stop_reason": "tool_use" if name else "end_turn", "stop_sequence": None, "usage": {"input_tokens": 10, "output_tokens": 5}}
+
+    @classmethod
+    def stream(cls, body, name, arguments, text):
+        done = cls.whole(body, name, arguments, text)
+        block = done["content"][0]
+
+        def event(kind, **fields):
+            return f"event: {kind}\ndata: {json.dumps({'type': kind, **fields})}\n\n".encode()
+
+        empty = {**block, "input": {}} if name else {**block, "text": ""}
+        delta = {"type": "input_json_delta", "partial_json": json.dumps(arguments)} if name else {"type": "text_delta", "text": text}
+        return [event("message_start", message={**done, "content": [], "stop_reason": None}),
+                event("content_block_start", index=0, content_block=empty),
+                event("content_block_delta", index=0, delta=delta), event("content_block_stop", index=0)], [
+            event("message_delta", delta={"stop_reason": done["stop_reason"], "stop_sequence": None}, usage={"output_tokens": 5}),
+            event("message_stop")]
+
+
 class Gemini:
     PATH = (":generateContent", ":streamGenerateContent")
     REFUSAL = ("Please ensure that the number of function response parts is equal to the number of function call parts "
@@ -216,7 +276,7 @@ class Gemini:
         return [event(cls._reply([cls._part(name, arguments, text)]))], [event(cls._reply([], finishReason="STOP"))]
 
 
-LANGUAGES = (Chat, Responses, Gemini)
+LANGUAGES = (Chat, Responses, Claude, Gemini)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -253,7 +313,7 @@ class Handler(BaseHTTPRequestHandler):
             call_in_history=bool(PAY.search(json.dumps(seen["calls"]))), answers=[x[:500] for x in answers],
             talk=[[role, words[:500]] for role, words in seen["said"] if role != "system"][-6:])
         if refuse:
-            return self.send(400, {"error": {"type": "invalid_request_error", "message": language.REFUSAL}})
+            return self.send(400, {"type": "error", "error": {"type": "invalid_request_error", "message": language.REFUSAL}})
         if answers and reached("C") or ask and not stream and reached("A"):
             self.close_connection = True
             return hold(self.connection)

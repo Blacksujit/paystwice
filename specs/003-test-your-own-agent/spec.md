@@ -37,13 +37,25 @@ Added 2026-12-30, gaps found while planning:
 - FR-012: The real `OPENAI_API_KEY` is not passed to the agent, and a proxy setting does not send our local traffic elsewhere.
 - FR-013: Words are never judged by us. When the outcome was unknown, the report shows the words and asks you to read them.
 
+Added 2026-12-30, before the first release:
+- FR-014: Agents that speak Anthropic's language (Messages API, streamed or not) can be tested. A call must be answered in the very next user
+  message, before any other text; otherwise the stand-in refuses with error 400, as the real service does.
+- FR-015: Extends FR-012. The agent never gets your real OpenAI, Anthropic or Gemini key from the environment, and the usual address variables of
+  all three point at the stand-in. Before this, an agent that ignored our address could have called a real service with a real key.
+- FR-016: A failure of PaysTwice itself is exit code 2, never 1. Before this, any crash of ours ended with 1, which means "paid twice". A
+  `--json` file that cannot be written is found before your agent runs. Ctrl-C stops what we started and ends with 130.
+- FR-017: `paystwice demo` tests a small built-in agent, and `--safe` the same agent with the fix, so that you can see a result before you
+  connect anything.
+- FR-018: `paystwice --version`, and the version in every saved line.
+
 ## Acceptance checks
 1. The pretend agents give the expected grades and exit codes, on Linux and macOS.
 2. A small agent we did not write is tested using only the README.
 3. A process started before the test, with the same name as the agent, is still alive afterwards.
 4. A wrong start command, a missing resume and an unused model address each give their own clear message.
-5. The installed package works outside this repository.
+5. The installed package works outside this repository, `demo` included.
+6. The official OpenAI, Anthropic and Google Python packages talk to the stand-in without changes, streamed and not.
 
 ## Not in scope
-Windows without WSL, hosted agents we cannot kill, real models, checking anything but the payment, agents that only speak
-Anthropic's language (they get a clear message), payment tools started by the agent over stdio.
+Windows without WSL, hosted agents we cannot kill, real models, checking anything but the payment, payment tools started by the agent over
+stdio, models reached through Bedrock or Vertex.

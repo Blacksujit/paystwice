@@ -1,0 +1,28 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: The tag and the version must agree
+        run: test "$GITHUB_REF_NAME" = "v$(python -c 'import paystwice; print(paystwice.__version__)')"
+      - run: python -m unittest discover -s tests -t .
+      - run: |
+          pip install build
+          python -m build
+          pip install dist/*.whl
+          cd "$RUNNER_TEMP"
+          paystwice demo --safe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/

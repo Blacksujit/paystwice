@@ -32,7 +32,8 @@ def free_port():
 
 def start(command, env, output):
     with open(output, "ab") as out:
-        return subprocess.Popen(command, env={**os.environ, **env}, stdout=out, stderr=subprocess.STDOUT,
+        full = {k: v for k, v in {**os.environ, **env}.items() if v is not None}  # None takes a variable away
+        return subprocess.Popen(command, env=full, stdout=out, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True)
 
 

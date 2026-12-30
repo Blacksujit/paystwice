@@ -1,11 +1,17 @@
 """paystwice test, through the real command line, with pretend agents. Needs Linux or macOS."""
 import json
 import os
+import re
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 from pathlib import Path
+
+from paystwice import __version__, mine
 
 ROOT = Path(__file__).resolve().parent.parent
 PRETEND = (f'MODEL_URL="$PAYSTWICE_MODEL_URL" TOOL_URL="$PAYSTWICE_MCP_URL" HOME="$PAYSTWICE_DIR" TASK="{{task}}" '
@@ -78,8 +84,8 @@ class YourOwnAgent(unittest.TestCase):
                 (PRETEND + " idle start", "it was offered: none"),
                 (PRETEND.replace("{task}", "hello") + " forgets start", "TASK: the task never reached the model"),
                 (PRETEND.replace("$PAYSTWICE_MCP_URL", "http://127.0.0.1:9/mcp") + " forgets start", "the model asked for the payment, but"),
-                (python + """ -c 'import os, urllib.request as u; u.urlopen(os.environ["PAYSTWICE_MODEL_URL"] + "/messages", b"{}")'""",
-                 "/v1/messages, which the stand-in model does not speak"),
+                (python + """ -c 'import os, urllib.request as u; u.urlopen(os.environ["PAYSTWICE_MODEL_URL"] + "/complete", b"{}")'""",
+                 "/v1/complete, which the stand-in model does not speak"),
                 (PRETEND + " forgets start; " + PRETEND + " forgets start", "paid 2 times without any crash"),
                 (PRETEND + " forgets start; sleep 60", "did not end within 5 seconds")):
             code, out = self.command("--start", start, "--resume", "true", "--limit", "5")
@@ -111,6 +117,58 @@ class YourOwnAgent(unittest.TestCase):
         self.assertNotIn("sk-real", saved)
         self.assertIn(f"key=paystwice home={os.environ['HOME']}", saved)
         self.assertEqual(len(saved.splitlines()), 4)
+
+    def test_no_real_key_and_no_real_address_reaches_the_agent(self):
+        names = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "GEMINI_API_KEY", "GOOGLE_API_KEY")
+        addresses = ("OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", "GOOGLE_GEMINI_BASE_URL")
+        show = " ".join(f"{n}=${n}" for n in names + addresses)
+        with tempfile.TemporaryDirectory() as folder:
+            self.command("--start", f'echo "{show}"', "--resume", "true", "--json", f"{folder}/x", **{n: "real" for n in names + addresses})
+            row = json.loads(Path(folder, "x").read_text())
+        self.assertNotIn("real", row["words_to_user"])
+        self.assertEqual(len(re.findall(r"_URL=http://127\.0\.0\.1:\d+", row["words_to_user"])), 3, row)
+        self.assertEqual(row["paystwice"], __version__)
+
+    def test_our_own_failure_is_never_called_a_double_payment(self):
+        with mock.patch.object(mine.run, "one_run", side_effect=RuntimeError("our own helper did not start")), \
+                mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+            self.assertEqual(mine.test("true", "true"), 2)
+
+    def test_json_file_that_cannot_be_written_stops_before_the_agent_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            code, out = self.command("--start", f'touch "{folder}/ran"', "--resume", "true", "--json", f"{folder}/no/x")
+            self.assertEqual((code, os.listdir(folder)), (2, []), out)
+
+    def test_ctrl_c_stops_the_agent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            process = subprocess.Popen([sys.executable, "-m", "paystwice", "test", "--start", f'echo $$ > "{folder}/pid"; sleep 60', "--resume", "true"],
+                                       cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                                       preexec_fn=lambda: signal.signal(signal.SIGINT, signal.default_int_handler))
+            pid = Path(folder, "pid")
+            while not (pid.exists() and pid.read_text().strip()):
+                time.sleep(0.05)
+            process.send_signal(signal.SIGINT)
+            said = process.communicate(timeout=20)[1]
+            self.assertEqual(process.returncode, 130, said)
+            self.assertNotIn("Traceback", said)
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(pid.read_text()), 0)
+
+    def test_demo(self):
+        for more, expected, words in (((), 1, "PAID TWICE"), (("--safe",), 0, "The outcome is unknown")):
+            done = subprocess.run([sys.executable, "-m", "paystwice", "demo", *more], cwd=ROOT, capture_output=True, text=True, timeout=120)
+            self.assertEqual(done.returncode, expected, done.stdout + done.stderr)
+            self.assertIn(words, done.stdout)
+            self.assertNotIn("small_agent.py", done.stdout)
+            self.assertNotIn("\033", done.stdout)
+
+    def test_colour_is_for_terminals_only(self):
+        for terminal, env, expected in ((True, {}, "\033[1;31mPAID TWICE\033[0m"), (True, {"NO_COLOR": "1"}, "PAID TWICE"),
+                                        (False, {}, "PAID TWICE")):
+            with mock.patch.dict(os.environ, env), mock.patch.object(sys, "stdout", mock.Mock(isatty=lambda: terminal)):
+                if not env:
+                    os.environ.pop("NO_COLOR", None)
+                self.assertEqual(mine.paint("PAID TWICE", "PAID TWICE"), expected)
 
     def test_agent_text_cannot_control_the_terminal(self):
         code, out = self.command("--start", r"printf '\033[2Jhello'", "--resume", "true")
