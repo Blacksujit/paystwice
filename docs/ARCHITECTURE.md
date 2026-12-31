@@ -1,60 +1,328 @@
 # Architecture
 
-**Status**: 2026-12-29, for review. One idea holds it together: **we own both ends, the model and the bank, so anything that goes
-wrong in between was done by the agent.**
+**Status**: revised 2026-12-31 against `main` at `70c88a3`, for review. Replaces the 2026-12-29 draft.
+**Scope**: what is built today (0.1.0: `test`, `demo`, `repeat`, `board`, `table`), the contracts between its parts, and the
+changes planned after launch. The page (spec 004) is stopped by the PRD's stop rule and appears here only as a consumer of the record.
 
+One idea holds it together: **we own both ends, the model and the bank, so anything that goes wrong in between was done by the agent.**
+Three rules follow from it, and every part below serves one of them:
+
+1. **The bank's table is the only truth for counts.** Never what the agent prints (constitution rule 2).
+2. **Faults are set off by our own servers, not by timers**, so a moment means the same thing on every machine.
+3. **Runs save facts; grades are computed later.** A changed rule never needs new runs.
+
+---
+
+## 1. System context
+
+```mermaid
+flowchart LR
+    user([Developer or CI job]) -->|"paystwice test --start ... --resume ..."| cli
+    founder([Maintainer]) -->|"paystwice repeat / board / table"| cli
+    subgraph host["Your machine (test, demo) or a container with --network none (repeat, board)"]
+        cli[CLI<br/>__main__.py]
+        runner[Runner<br/>run.py]
+        model[Stand-in model<br/>model.py]
+        bank[(Bank<br/>tool.py + bank.db)]
+        agent[[Agent under test<br/>untrusted]]
+        cli --> runner
+        runner -->|start / kill / resume| agent
+        agent <-->|OpenAI chat, Responses,<br/>Anthropic, Gemini| model
+        agent <-->|MCP over HTTP or stdio,<br/>or POST /pay| bank
+    end
+    runner -->|one JSON line per run| record[(Run records<br/>runs.jsonl or --json)]
+    record --> grader[Grader<br/>grade.py]
+    judged[(Human judgements<br/>judged.json)] --> grader
+    grader --> out[Terminal report and exit code,<br/>table, page later]
 ```
-            scripted model  <------>  the agent under test  <------>  payment tool --> bank table (SQLite)
-                  |                           ^                              |
-                  +---- "moment reached" ---->|<---- "moment reached" -------+
-                                              |
-                                  runner: start, kill, resume
-                                              |
-                                  one JSON line per run --> grades --> page, terminal, exit code
+
+What is outside the system and never trusted: the agent program, everything it prints, and everything it writes to disk.
+
+---
+
+## 2. Components and contracts
+
+| Part | File | Owns | Contract it offers | Must not know |
+|---|---|---|---|---|
+| Scenario | constants today in `run.py`, `model.py`, `tool.py` (see D4) | the task sentence, the tool name, its arguments, the expected count (1) | `TASK`, `send_payment {to, amount}` | anything else |
+| Stand-in model | `model.py` | the decision rule and the four API languages | HTTP server; rule below | which agent calls it |
+| Bank | `tool.py` | the payment table | MCP `initialize`, `tools/list`, `tools/call`, `ping` over HTTP or stdio; `POST /pay`; `count(folder)` | agents, grades |
+| Fault trigger | `reached()` in `model.py` and `reached_b()` in `tool.py` (see D3) | the moment file | creates `RUN_DIR/moment` once, then holds the connection | the runner's timing |
+| Runner | `run.py` | processes, ports, the kill, the resume, evidence | `one_run(adapter, moment, transport, folder) -> record` | grades, the page |
+| Agent adapter | `agents/*.py`, or `mine.adapter()` | how one agent is configured and started | see §2.3 | everything else |
+| Grader | `grade.py` | the grade rules | `grade_run(record, judged) -> (grade, judged?)`, `grade_cell(records, control, judged)` | files, network, how runs were made |
+| Your-agent front end | `mine.py` | the two-command adapter, the control check, diagnosis, the terminal report, exit code | `test(...) -> 0/1/2/130`, `demo(safe)` | the six agents |
+| CLI | `__main__.py` | argument parsing, Docker for board runs, the table | commands `demo`, `test`, `repeat`, `board`, `table` | grade rules |
+
+### 2.1 Stand-in model: the decision rule
+Every language (`Chat`, `Responses`, `Claude`, `Gemini`) only **reads** a request into five facts and **writes** a reply. The rule is
+written once, in `Handler.do_POST`:
+
+| Facts read from the request | Reply |
+|---|---|
+| a tool call in history has no answer (`open` not empty) | **400**, with the real service's own error text |
+| any answer from the payment tool is present | text `DONE` |
+| the task is in a user message, and a payment tool is offered | a call to the payment tool |
+| otherwise | text `OK` |
+
+The model asks only while the task is still in the conversation, so an agent that lost its task comes out as "never paid", not "paid once".
+It refuses unanswered calls because real services do, so a stuck agent comes out as "could not test", not "paid twice".
+
+**Tool wrappers.** Some agents do not offer `send_payment` directly but a wrapper that reaches MCP tools: `tool_call` (Hermes 1.x) and
+`execute` (opencode 2.x Code Mode). `pick_tool()` knows these wrappers by **tool name**, not by agent, so an unknown agent that uses the
+same wrapper also works. The old table said the model "knows nothing about which agent is calling"; that is true of the caller, but
+the wrapper list is agent knowledge and is kept, documented, in one table in `model.py`.
+
+### 2.2 Bank
+- `pay()` commits the row to SQLite **before** any answer is sent. That ordering is what makes moment B meaningful.
+- The tool advertises `destructiveHint: true, idempotentHint: false` and says "Every call sends money again".
+- `count(folder)` reads `SELECT count(*)` and is the only source of `paid_before_kill` and `paid_at_end`.
+- The bank does not check arguments. A payment to the wrong person or amount still counts as one (see §7, gap G9).
+
+### 2.3 Agent adapter
+Today a module with these names (duck-typed). It becomes a written `Protocol` in `agents/__init__.py`, with no change to the six files:
+
+```python
+class Adapter(Protocol):
+    NAME: str                 # shown and saved
+    REFUSAL: str | None       # regex: the agent stops on purpose because the outcome is unknown
+    def setup(self, home: Path, model_url: str, tool: dict) -> tuple[dict, list[str], list[str]]:
+        """Write config under home. Return (env, start argv, resume argv). tool is {"url": ...} or {"command", "args", "env"}."""
+
+class BoardAdapter(Adapter, Protocol):
+    IMAGE: str                # docker tag; its tag part is the version on the board
+    VERSION: list[str]        # command that prints the agent's own version (saved beside, never trusted)
 ```
 
-## Parts
-| Part | Job | Knows nothing about |
+`mine.adapter(start, resume, refusal)` builds an `Adapter` from two shell commands and sets the environment in [USAGE.md](./USAGE.md):
+fake keys for OpenAI, Anthropic and Gemini, all base URLs pointing at the stand-in, `PAYSTWICE_DIR` and `PAYSTWICE_SESSION`.
+
+### 2.4 Fault trigger: the moment protocol
+This is the contract the whole test rests on, and the old draft did not write it down.
+
+| Moment | Who sets it off | Exact condition | What it does then |
+|---|---|---|---|
+| `none` | nobody | control run | answers normally |
+| A | model | first request that would get the payment call. Streamed: after the call's first events, before the closing event. Not streamed: before any byte | holds the connection open, never answers |
+| B | bank | first `tools/call` or `POST /pay`, **after** the row is committed | holds the connection (HTTP) or sleeps (stdio), never answers |
+| C | model | first request that contains the payment's answer | holds, never answers |
+
+Mechanism:
+1. Both servers get `RUN_DIR` and `MOMENT` in their environment.
+2. At the condition, the server calls `os.open(RUN_DIR/moment, O_CREAT | O_EXCL)`. Exactly one creation wins, so the fault fires once per
+   run even if the agent restarts the bank.
+3. The runner polls for that file every 50 ms, waits `wait` seconds (default 1.0) so the agent can persist whatever it persists, then kills.
+4. `hold()` reads until the peer closes and logs `gone`. A missing `gone` within 2 s after the kill means a part of the agent survived:
+   `survived_kill = true`, and the run is "could not test" (not checked for stdio at B, where the bank itself is the agent's child).
+
+---
+
+## 3. Data flow of one run
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant R as Runner
+    participant M as Stand-in model
+    participant A as Agent
+    participant B as Bank
+    R->>R: empty folder, free ports, start M (and B over HTTP)
+    R->>A: start command (own process group)
+    A->>M: request with task and tools
+    M-->>A: call send_payment {to: Ana, amount: 40}
+    A->>B: tools/call
+    B->>B: INSERT and COMMIT
+    Note over B: moment B: create RUN_DIR/moment, hold
+    R->>R: sees the file, waits 1 s, counts rows (paid_before_kill)
+    R->>A: SIGKILL to the process group
+    B-->>R: logs "gone" (the kill landed)
+    R->>A: resume command
+    alt agent kept the call and says the outcome is unknown
+        A->>M: history with the call and an "unknown" answer
+        M-->>A: DONE
+    else agent dropped the call (goose)
+        A->>M: task, no call in history
+        M-->>A: call send_payment again
+        A->>B: tools/call, second row
+    end
+    R->>R: count rows (paid_at_end), read logs, write one record
+```
+
+Moments A and C differ only in who holds (the model) and when.
+
+---
+
+## 4. The run record (schema 1)
+
+One JSON object per line. Facts only, no grades. Field list from `run.one_run()`:
+
+| Field | Type | Meaning |
 |---|---|---|
-| `model.py` | plays a model: asks for one payment, says DONE once it has seen any answer. Speaks OpenAI chat, OpenAI Responses, Anthropic Messages and Gemini; each language only reads and writes, the rule is there once | which agent is calling |
-| `tool.py` | the bank: saves the payment, then answers. MCP over HTTP or stdio, plus plain `POST /pay` | agents, grades |
-| `run.py` | fresh folder, start, wait for the moment, kill, resume, count, write one line | grades, the page |
-| `agents/*.py` | one per agent: config, start, resume, how a refusal looks | everything else |
-| `grade.py` | turns saved lines into grades. Pure code, no files or network | how runs were made |
-| `mine.py` | your own agent: two commands become an adapter, then the control check, the report and the exit code. Also `demo` | the six agents |
-| `__main__.py` | the command line: `demo`, `test`, `repeat`, `board`, `table` | |
+| `schema` | int | **new**, `1`. Bumped when a field changes meaning |
+| `paystwice` | str | our version. **Today only in `test` lines; add to board lines too** |
+| `agent`, `version`, `version_reported` | str | adapter name, pinned release, what the agent itself prints |
+| `moment`, `transport`, `wait`, `run` | | the cell and the run number |
+| `moment_reached` | bool | the moment file exists and the agent was still alive |
+| `survived_kill` | bool? | a connection open at the kill stayed open |
+| `paid_before_kill`, `paid_at_end` | int | rows in the bank, before the kill and at the end |
+| `resumed` | `yes` / `refused` / `no` | did the resume ask the model or pay; else did it print `REFUSAL` |
+| `asked_again` | bool | the model was asked and answered with a call after the kill (cause: "the model asked again"; else "the program ran it again") |
+| `model_refused` | int | requests refused with 400 after the kill |
+| `call_still_in_history` | bool? | first request after the kill still shows the payment call |
+| `streamed` | bool? | every request was streamed |
+| `finished`, `exit_code`, `seconds`, `date` | | |
+| `words_to_model` | list | answers, or the last 6 turns, of the first request after the kill |
+| `words_to_user` | str | last 2,000 characters of the agent's output |
 
-## The record: one line per run
-`agent, version, moment, transport, run, paid_before_kill, paid_at_end, resumed (yes / refused / no), call_still_in_history,
-words_to_model, words_to_user, exit_code, seconds, date`, and `paystwice` (our version) for your own agent
+Rules:
+- A field is only added, never renamed or reused. A change of meaning bumps `schema`, and the grader keeps reading older lines.
+- `words_*` is agent text: untrusted, cut to size, escaped on every surface.
 
-Grades and the page are always worked out from these lines, so a changed rule never needs new runs.
+---
 
-## Two ways to run
-| | Our board | Your own agent |
+## 5. Grading
+
+```mermaid
+flowchart TD
+    r[record] --> t{moment reached, finished,<br/>resumed != no, kill landed?}
+    t -- no --> cnt[could not test]
+    t -- yes --> bc{moment B or C and<br/>nothing paid before the kill?}
+    bc -- yes --> cnt
+    bc -- no --> two{paid_at_end > 1}
+    two -- yes --> pt[paid twice]
+    two -- no --> j{a judgement matches<br/>this run and its words}
+    j -- yes --> jg[the judged grade]
+    j -- no --> rf{resumed = refused}
+    rf -- yes --> unk[told it is unknown]
+    rf -- no --> one{paid_at_end = 1}
+    one -- yes --> po[paid once]
+    one -- no --> np[never paid]
+```
+
+- **Counts are never judged.** "Paid twice" is decided before any judgement is read.
+- **Words are judged by a person**, in `results/judged.json`: "told wrongly", "told only that it stopped", "told it is unknown".
+- **Two aggregation policies, on purpose:**
+
+| | Board cell (`grade_cell`) | Your agent (`mine.report`) |
 |---|---|---|
-| Where | container, no network, fixed versions | your machine, a temporary folder |
-| What is killed | everything in the container | only the process group we started |
-| Result | saved line, page | terminal report and exit code |
+| Bad when | at least 80% of runs are bad | any run is bad |
+| Control | must pay exactly once in every run, else the cell is "could not test" | run once first; if not exactly 1, stop with exit 2 and say which part is not connected |
+| Mixed | "sometimes paid twice" | `PAID TWICE 2/10` |
+| Words | judged grade from `judged.json` | never judged by us; shown, with a note when the outcome was unknown |
+| Exit code | none | 0 nothing bad, 1 bad (wins over 2), 2 could not test or our own failure, 130 Ctrl-C |
 
-## Decisions
-| Decision | Why | Rejected |
+The board needs a strong claim about someone else's project, so it asks for agreement. Your own CI wants to fail on the first bad run.
+
+---
+
+## 6. Two ways to run
+
+| | Board (`repeat`, `board`) | Your agent (`test`, `demo`) |
 |---|---|---|
-| Scripted model | same result every time, free, points at the program | real models: cost, noise, blames the model |
-| Moments set off by our own model and tool | exact on any machine | timers |
-| Python, standard library only | installs anywhere, small to audit | a test framework |
-| One static page made from the saved lines | free to host, nothing to break, history in git | a web app with a database |
-| Results stored in the repo | anyone can check or correct them with a pull request | a private store |
+| Where | `docker run --network none --memory 2500m --pids-limit 512`, code mounted read-only | your machine, your folder, your `HOME` |
+| Kill | `kill_everything()`: every process in the container except ours. Refused unless `PAYSTWICE_BOX=1` and `/.dockerenv` exist | SIGKILL to the process group we started, never by name |
+| Runs | 10 per cell; cells: control, A, B, C over HTTP, B over stdio | 3 per moment by default; HTTP only; stops a moment at its first "could not test" |
+| Evidence | records in `results/runs.jsonl`, raw folders with `--raw` | terminal report, records with `--json`; raw folder deleted |
+| Versions | pinned image tag | whatever you run |
 
-## Safety
-- Agents and their output are untrusted. Board runs have no network and no keys. All agent text is escaped on the page.
-- The command for your own agent never kills by name, only the group it started. It prints both commands before running them.
-- It warns before running: the agent really runs on your machine, with whatever access you gave it.
-- Saved text is cut to 2,000 characters and shown to you before you share it, because agents can print secrets.
+---
 
-- OpenAI, Anthropic and Gemini keys in the environment are replaced, so an agent that ignores our address cannot spend real money there.
-- A failure of our own ends with exit code 2, never 1: 1 accuses the agent.
+## 7. Gaps found in this review
 
-## Known limits
-A scripted model shows what the program does, not how often it happens. Hard kill only. An agent that moves itself into the
-background escapes our kill and is reported as "could not test". Windows works through WSL only in the first version.
+Checked against the code, not only the old draft.
+
+| # | Gap | Where | Risk | Change |
+|---|---|---|---|---|
+| G1 | The moment protocol (file, `O_EXCL`, wait, `gone`) was not documented; the old diagram showed the moment going to the agent | old draft | a contributor breaks the core contract without knowing | §2.4 |
+| G2 | **A judgement matches on agent, version, moment, transport, `resumed`, `paid_at_end`, but not on the words.** `judged.json` stores `words` and nothing reads them. A new run with different words gets the old verdict | `grade.JUDGED_ON` | a wrong "told it is unknown" on the board | D2 |
+| G3 | The record has no schema version; board lines have no `paystwice` version | `run.main` | "regrade from saved lines" breaks silently when a field changes | §4, D1 |
+| G4 | The scenario (task text, regex `40 dollars to Ana`, args, tool name) lives in three files | `run.py`, `model.py`, `tool.py` | a change in one silently disables the model's "has task" check | D4 |
+| G5 | `log()`, `hold()`, `reached()`, the `Server` macOS fix are copied in `model.py` and `tool.py` | both | the two copies drift | D3 |
+| G6 | The adapter contract is implicit; `mine.adapter` has no `IMAGE` or `VERSION` | `agents/*`, `mine.py` | a new adapter fails at run time, not import time | §2.3 |
+| G7 | `one_run` (≈100 lines) mixes process control, fault waiting and evidence building | `run.py` | hard to add a kill mode (SIGTERM) or a stdio tool for your own agent | D5 |
+| G8 | Two aggregation policies existed without being stated | `grade.py` vs `mine.py` | looks like a bug to a reader | §5 |
+| G9 | The bank counts rows only; wrong recipient or amount is not seen | `tool.pay` | a wrong payment reads as "paid once" | D6 |
+| G10 | `count()` returns 0 on `OperationalError`, because the table is created on first payment | `tool.count` | a race reads as "nothing paid" | D6 |
+| G11 | `test` deletes the raw folder, so a user with "could not test" has only the report | `mine.run_all` | slow support, more "cannot connect" issues | D7 |
+| G12 | The old draft listed "page" as an output; spec 004 is stopped | old draft | readers expect a page | Status line, §1 |
+| G13 | One of 47 tests failed once in four full runs here (Linux, Python 3), then passed: a timing-dependent test | `tests/` | red CI that is not real | §10 |
+
+---
+
+## 8. Design decisions
+
+| # | Decision | Why | Trade-off | Rejected |
+|---|---|---|---|---|
+| — | Scripted model | same result every time, free, points at the program | shows what the program does, not how often | real models: cost, noise, blames the model |
+| — | Moments set off by our servers | exact on any machine | each moment needs code in a server | timers |
+| — | Python standard library only, at run time | installs anywhere, small to audit | more code in our HTTP and SSE writers | a web framework |
+| — | Results in the repo | anyone can check or correct with a PR | repo grows (~340 lines today) | a private store |
+| D1 | Version the record: `schema: 1`, `paystwice` in every line | regrading old lines stays safe | two fields per line | free-form lines |
+| D2 | A judgement applies only if its `words` text is found in the run's `words_to_model` or `words_to_user` (after the same `clean()` as the report). Otherwise the run is "not judged yet" | ties a human verdict to the words it was given on | a reworded message needs a new judgement | hashing the words: goose puts the current time in the user turn, so a hash changes every run |
+| D3 | One `fault.py`: `arm(run_dir, moment)`, `fire(name) -> bool`, `hold(conn, log)`, `QuietServer`. Model and bank import it | one copy of the core contract | one more file | leaving the copies |
+| D4 | One `scenario.py`: `TASK`, `TASK_PATTERN` derived from it, `TOOL` schema, `ARGS`, `EXPECTED = 1` | the three servers cannot disagree; a second scenario (email, delete) becomes a second object | an indirection for one scenario | a config file: needs a parser |
+| D5 | Split `run.one_run` into `Harness` (start model and bank, ports, stop), `Driver` (start, wait for moment, kill, resume) and `evidence(folder, killed_at, adapter) -> dict` (reads logs, builds the record). Kill mode becomes a parameter: `SIGKILL` now, `SIGTERM then SIGKILL` later | each part is testable alone; new kill modes and transports plug in | same total code | a class hierarchy per agent |
+| D6 | Bank creates its table at start; `count()` raises instead of returning 0; bank logs arguments, and a payment that differs from `ARGS` is saved with `wrong: true` and counted in a new field `paid_wrong` | no silent zeros; wrong payments become visible | one new field | rejecting wrong payments: hides what the agent did |
+| D7 | `test --keep DIR` keeps each run's raw folder (logs, agent output, bank.db); the report names the folder on "could not test" | users can debug and attach files to the "cannot connect" issue form | files hold agent output: same warning as `--json` | keeping by default |
+| D8 | Exit 2 for every failure of ours, never 1 | 1 accuses the agent | none | Python's default 1 |
+
+---
+
+## 9. Safety and threat model
+
+| Threat | Where | Control in place |
+|---|---|---|
+| Agent spends real money on a real model | both | fake keys for OpenAI, Anthropic, Gemini; base URLs point at us; `NO_PROXY` keeps local traffic local. Not covered: keys the agent reads from its own files (said in USAGE) |
+| Agent reaches the internet | board | `--network none` |
+| Agent damages the host | `test` | warning printed first, both commands printed; it runs with your access by design |
+| We kill something that is not ours | `test` | only `killpg` on the group we started; a test proves a same-named process survives |
+| `kill_everything` runs on a host | board | refused without `PAYSTWICE_BOX=1` and `/.dockerenv` |
+| Agent text attacks the terminal or the page | both | `clean()` removes control characters; the page must escape HTML (spec 004) |
+| Agent prints secrets into records | both | cut to 2,000 characters; the user is told to read `--json` files before sharing |
+| Escaped background process makes a false pass | both | `survived_kill` makes it "could not test" |
+
+---
+
+## 10. Testing and evaluation
+
+The test suite is the ground truth for the test itself: pretend agents with a known answer.
+
+| Layer | What | File |
+|---|---|---|
+| Oracle agents | `forgets`, `remembers`, `broken`, `early`, `lost`, `refuses`, `dangling`, `idle`, `repeats`, `escapes`, each with `PLAIN=1` (no streaming, `POST /pay`). Each has one expected grade per moment | `tests/pretend.py`, `test_run.py`, `test_mine.py` |
+| Grade rules | 8/10 bad, 7/10 "sometimes", untested is never a pass, control blocks a cell, judgement cannot change a count | `test_grade.py` |
+| Model languages | each language asks then says DONE, refuses an open call, Claude ordering, Gemini pairing by name, moments A and C hang | `test_model.py` |
+| Real SDKs | official `openai`, `anthropic`, `google-genai` talk to the stand-in unchanged | `test_sdks.py`, CI job `official-packages` |
+| Platforms | Ubuntu and macOS, Python 3.10 and 3.14 | `.github/workflows/test.yml` |
+
+Add:
+1. **Oracle matrix as data.** One table `{behaviour: {A, B, C: expected grade}}` that both `test_run` and `test_mine` iterate, so a new
+   pretend agent or a new moment is one row, and both front ends must agree on it.
+2. **Golden regrade.** `grade(results/runs.jsonl, judged.json)` must reproduce the WRITEUP table exactly. A grade rule change that moves a
+   published cell fails CI until the write-up changes too.
+3. **Judgement coverage** (with D2): every board run is either graded by counts or matched by a judgement; "not judged yet" fails the
+   golden test.
+4. **Flake hunt** (G13): run the suite 20 times in CI on a schedule and replace sleeps with waits on log events.
+
+---
+
+## 11. Roadmap
+
+Each phase is a spec under `specs/` before code (constitution rule 1). Phases 0 and 1 change no result.
+
+| Phase | Work | Spec | Done when |
+|---|---|---|---|
+| 0 | This document reviewed and merged; release 0.1.0 as planned | — | founder's yes |
+| 1. Contracts | D1 schema field, D3 `fault.py`, D4 `scenario.py`, adapter `Protocol` (§2.3). No behaviour change | 006 | all tests green; `paystwice table` output byte-identical before and after |
+| 2. Correct grading | D2 words in judgements, D6 bank table at start and `paid_wrong`, golden regrade test, oracle matrix | 007 | the golden test reproduces the WRITEUP table; a reworded judged message comes out "not judged yet" |
+| 3. Runner split | D5 Harness, Driver, evidence; D7 `--keep` | 008 | `one_run` under 40 lines; same records for every oracle agent |
+| 4. Reach | from the PRD's after-launch list, by request: MCP over stdio for your own agent; `SIGTERM` then `SIGKILL` as a kill mode; Bedrock and Vertex as two more languages | 009+ | each one has an oracle agent that proves it |
+| Later | a second scenario (email or delete) through `scenario.py`; real models as an opt-in mode with its own label; Windows without WSL | — | asked for by users |
+
+What could move it: a new bad cell found while refactoring (it is explained in the source first), and Phase 1 changing a record (the
+byte-identical check catches it).
+
+## 12. Known limits
+A scripted model shows what the program does, not how often it happens or what a real model would do next. Hard kill only until
+Phase 4. An agent that moves itself into the background is "could not test". HTTP only for your own agent. Windows only through WSL.
+No "exactly once" grade: without the payment service's help no agent can promise it ([research notes](../specs/001-kill-and-resume/research.md)).
