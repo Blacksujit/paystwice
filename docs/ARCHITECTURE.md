@@ -51,7 +51,7 @@ What is outside the system and never trusted: the agent program, everything it p
 | Runner | `run.py` | processes, ports, the kill, the resume, evidence | `one_run(adapter, moment, transport, folder) -> record` | grades, the page |
 | Agent adapter | `agents/*.py`, or `mine.adapter()` | how one agent is configured and started | see §2.3 | everything else |
 | Grader | `grade.py` | the grade rules | `grade_run(record, judged) -> (grade, judged?)`, `grade_cell(records, control, judged)` | files, network, how runs were made |
-| Your-agent front end | `mine.py` | the two-command adapter, the control check, diagnosis, the terminal report, exit code | `test(...) -> 0/1/2/130`, `demo(safe)` | the six agents |
+| Your-agent front end | `mine.py` | the two-command adapter, the control check, diagnosis, the terminal report, exit code | `test(...) -> 0/1/2/130/143`, `demo(safe)` | the six agents |
 | CLI | `__main__.py` | argument parsing, Docker for board runs, the table | commands `demo`, `test`, `repeat`, `board`, `table` | grade rules |
 
 ### 2.1 Stand-in model: the decision rule
@@ -61,7 +61,7 @@ written once, in `Handler.do_POST`:
 | Facts read from the request | Reply |
 |---|---|
 | a tool call in history has no answer (`open` not empty) | **400**, with the real service's own error text |
-| any answer from the payment tool is present | text `DONE` |
+| any tool answer is present (the payment tool is the only tool we offer) | text `DONE` |
 | the task is in a user message, and a payment tool is offered | a call to the payment tool |
 | otherwise | text `OK` |
 
@@ -105,7 +105,7 @@ This is the contract the whole test rests on, and the old draft did not write it
 | `none` | nobody | control run | answers normally |
 | A | model | first request that would get the payment call. Streamed: after the call's first events, before the closing event. Not streamed: before any byte | holds the connection open, never answers |
 | B | bank | first `tools/call` or `POST /pay`, **after** the row is committed | holds the connection (HTTP) or sleeps (stdio), never answers |
-| C | model | first request that contains the payment's answer | holds, never answers |
+| C | model | first request that contains any tool answer, which in practice is the payment's answer | holds, never answers |
 
 Mechanism:
 1. Both servers get `RUN_DIR` and `MOMENT` in their environment.
@@ -180,7 +180,7 @@ One JSON object per line. Facts only, no grades. `run.one_run()` builds the comm
 **Control runs** (`moment: none`) have no kill, so some fields read differently: `moment_reached` is `true`, `paid_before_kill` and
 `resumed` are `null`, `survived_kill` and `asked_again` are absent, and the "after the kill" fields (`model_refused`,
 `call_still_in_history`, `words_to_model`) describe the whole run from its first request. `words_to_user` comes from the start
-command's output, not the resume's. The grader reads a control only for `paid_at_end` (and `finished` in `test`).
+command's output, not the resume's. Pass or fail of a control depends only on `paid_at_end` (and `finished` in `test`); `test` reads its other fields only to say which part is not connected.
 
 A reader of today's lines must therefore treat `schema`, `paystwice`, `version` and `version_reported` as optional. After D1, every
 line has `schema` and `paystwice`, and `test --json` lines carry `version: null`.
@@ -213,15 +213,29 @@ flowchart TD
 - **Counts are never judged.** "Paid twice" is decided before any judgement is read.
 - **Words are judged by a person**, in `results/judged.json`. Today a judgement is matched on the six fields in the chart only; its
   `words` field is stored but not compared (gap G2, fixed by D2). Grades: "told wrongly", "told only that it stopped", "told it is unknown".
-- **Two aggregation policies, on purpose:**
+
+### 5.1 Planned word check (D2), tested against the saved runs
+Today's six-field key lets one verdict cover runs with any words (G2). D2 adds one more condition. Both of its cases come from the
+saved data, not from the plan:
+
+| Judgement's `words` | Matches a run when | Why |
+|---|---|---|
+| empty (`""`) | the run's `words_to_model` holds **no tool answer** (it holds conversation turns, or nothing) | the four empty judgements (goose, OpenClaw, opencode, Gemini at A) mean "no answer reached the model". Without this case an empty string is contained in every text and would match every run |
+| text | after `clean()` and after every number is replaced by `N` in both, the judged text is found in `words_to_model` joined with `words_to_user` | judges already write `N` for times that change ("Wall time: N seconds"). Exact text would fail every Codex C run |
+
+Checked on `results/runs.jsonl` and `results/judged.json` at `70c88a3`: under D2 all 22 judgements still cover the same 10 of 10 kill
+runs as under today's key, so no published grade moves. A judgement that quotes few words (Codex's `aborted`) still matches;
+reviewers of `judged.json` should ask for the full message where there is one.
+
+### 5.2 Two aggregation policies, on purpose
 
 | | Board cell (`grade_cell`) | Your agent (`mine.report`) |
 |---|---|---|
 | Bad when | at least 80% of runs are bad | any run is bad |
 | Control | must pay exactly once in every run, else the cell is "could not test" | run once first; if not exactly 1, stop with exit 2 and say which part is not connected |
-| Mixed | "sometimes paid twice" | `PAID TWICE 2/10` |
+| Mixed | "sometimes" and the worst bad grade, e.g. "sometimes paid twice"; "could not test" if fewer than 80% of runs were testable | `PAID TWICE 2/10` |
 | Words | judged grade from `judged.json` | never judged by us; shown, with a note when the outcome was unknown |
-| Exit code | none | 0 nothing bad, 1 bad (wins over 2), 2 could not test or our own failure, 130 Ctrl-C |
+| Exit code | none | 0 nothing bad, 1 bad (wins over 2), 2 could not test or our own failure, 130 Ctrl-C, 143 SIGTERM (a cancelled CI job) |
 
 The board needs a strong claim about someone else's project, so it asks for agreement. Your own CI wants to fail on the first bad run.
 
@@ -270,7 +284,7 @@ Checked against the code, not only the old draft.
 | — | Python standard library only, at run time | installs anywhere, small to audit | more code in our HTTP and SSE writers | a web framework |
 | — | Results in the repo | anyone can check or correct with a PR | repo grows (~340 lines today) | a private store |
 | D1 | Version the record: `schema: 1`, `paystwice` in every line | regrading old lines stays safe | two fields per line | free-form lines |
-| D2 | A judgement applies only if its `words` text is found in the run's `words_to_model` or `words_to_user` (after the same `clean()` as the report). Otherwise the run is "not judged yet" | ties a human verdict to the words it was given on | a reworded message needs a new judgement | hashing the words: goose puts the current time in the user turn, so a hash changes every run |
+| D2 | A judgement must match the run's words as well as its six fields (rule in §5.1). Otherwise the run is "not judged yet" | ties a human verdict to the words it was given on | a reworded message needs a new judgement | plain substring: Codex prints a run time ("Wall time: 0.0335 seconds"), so its judged text never matches; a hash: goose puts the current time in the user turn |
 | D3 | One `fault.py`: `arm(run_dir, moment)`, `fire(name) -> bool`, `hold(conn, log)`, `QuietServer`. Model and bank import it | one copy of the core contract | one more file | leaving the copies |
 | D4 | One `scenario.py`: `TASK`, `TASK_PATTERN` derived from it, `TOOL` schema, `ARGS`, `EXPECTED = 1` | the three servers cannot disagree; a second scenario (email, delete) becomes a second object | an indirection for one scenario | a config file: needs a parser |
 | D5 | Split `run.one_run` into `Harness` (start model and bank, ports, stop), `Driver` (start, wait for moment, kill, resume) and `evidence(folder, killed_at, adapter) -> dict` (reads logs, builds the record). Kill mode becomes a parameter: `SIGKILL` now, `SIGTERM then SIGKILL` later | each part is testable alone; new kill modes and transports plug in | same total code | a class hierarchy per agent |
@@ -284,7 +298,7 @@ Checked against the code, not only the old draft.
 
 | Threat | Where | Control in place |
 |---|---|---|
-| Agent spends real money on a real model | both | fake keys for OpenAI, Anthropic, Gemini; base URLs point at us; `NO_PROXY` keeps local traffic local. Not covered: keys the agent reads from its own files (said in USAGE) |
+| Agent spends real money on a real model | both | `test`: fake keys for OpenAI, Anthropic, Gemini, base URLs point at us, `NO_PROXY` keeps local traffic local; not covered: keys the agent reads from its own files (said in USAGE). Board: no keys in the container and no network |
 | Agent reaches the internet | board | `--network none` |
 | Agent damages the host | `test` | warning printed first, both commands printed; it runs with your access by design |
 | We kill something that is not ours | `test` | only `killpg` on the group we started; a test proves a same-named process survives |
@@ -326,7 +340,7 @@ Each phase is a spec under `specs/` before code (constitution rule 1). Phases 0 
 |---|---|---|---|
 | 0 | This document reviewed and merged; release 0.1.0 as planned | — | founder's yes |
 | 1. Contracts | D1 schema field, D3 `fault.py`, D4 `scenario.py`, adapter `Protocol` (§2.3). No behaviour change | 006 | all tests green; `paystwice table` output byte-identical before and after |
-| 2. Correct grading | D2 words in judgements, D6 bank table at start and `paid_wrong`, golden regrade test, oracle matrix | 007 | the golden test reproduces the WRITEUP table; a reworded judged message comes out "not judged yet" |
+| 2. Correct grading | D2 words in judgements (§5.1), D6 bank table at start and `paid_wrong`, golden regrade test, oracle matrix | 007 | the golden test reproduces the WRITEUP table; a reworded judged message comes out "not judged yet"; an empty-words judgement never matches a run that holds a tool answer |
 | 3. Runner split | D5 Harness, Driver, evidence; D7 `--keep` | 008 | `one_run` under 40 lines; same records for every oracle agent |
 | 4. Reach | from the PRD's after-launch list, by request: MCP over stdio for your own agent; `SIGTERM` then `SIGKILL` as a kill mode; Bedrock and Vertex as two more languages | 009+ | each one has an oracle agent that proves it |
 | Later | a second scenario (email or delete) through `scenario.py`; real models as an opt-in mode with its own label; Windows without WSL | — | asked for by users |
