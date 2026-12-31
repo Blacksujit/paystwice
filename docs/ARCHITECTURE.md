@@ -177,6 +177,11 @@ One JSON object per line. Facts only, no grades. `run.one_run()` builds the comm
 | `words_to_model` | list | answers, or the last 6 turns, of the first request after the kill | `one_run` |
 | `words_to_user` | str | last 2,000 characters of the agent's output | `one_run` |
 
+**Control runs** (`moment: none`) have no kill, so some fields read differently: `moment_reached` is `true`, `paid_before_kill` and
+`resumed` are `null`, `survived_kill` and `asked_again` are absent, and the "after the kill" fields (`model_refused`,
+`call_still_in_history`, `words_to_model`) describe the whole run from its first request. `words_to_user` comes from the start
+command's output, not the resume's. The grader reads a control only for `paid_at_end` (and `finished` in `test`).
+
 A reader of today's lines must therefore treat `schema`, `paystwice`, `version` and `version_reported` as optional. After D1, every
 line has `schema` and `paystwice`, and `test --json` lines carry `version: null`.
 
