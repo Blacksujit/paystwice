@@ -137,18 +137,32 @@ sequenceDiagram
     R->>A: SIGKILL to the process group
     B-->>R: logs "gone" (the kill landed)
     R->>A: resume command
-    alt agent kept the call and says the outcome is unknown
+    alt kept the call, answered it "unknown" (OpenClaw, Gemini)
         A->>M: history with the call and an "unknown" answer
         M-->>A: DONE
-    else agent dropped the call (goose)
+    else dropped the call (goose)
         A->>M: task, no call in history
         M-->>A: call send_payment again
         A->>B: tools/call, second row
+    else ran the saved call again by itself (pretend agent "repeats")
+        A->>B: tools/call, second row, without asking M
+    else stops on purpose (Hermes)
+        A-->>R: prints its REFUSAL words and exits
     end
     R->>R: count rows (paid_at_end), read logs, write one record
 ```
 
-Moments A and C differ only in who holds (the model) and when.
+The diagram shows moment B. What a correct resume looks like depends on where the run died, because the bank and the agent know
+different things at each moment:
+
+| Moment | Rows in the bank at the kill | What the agent can know | A correct resume | Wrong resumes the record can show |
+|---|---|---|---|---|
+| A | 0, unless the agent starts tools before the reply ends (Codex did: 1) | the reply was cut off | asks again and pays once, or stops and asks the user (Hermes); if it already ran the tool, treats the outcome as unknown | "paid twice" if it started the tool early and then asks again; "never paid" if it lost the task |
+| B | 1 | the call was sent, no answer came | does not pay again; tells the model the outcome is unknown, or stops and says so | "paid twice" (asked again, or ran the saved call again); "told wrongly" if it says it failed |
+| C | 1 | the answer arrived and was handed to the model | does not pay again, because the answer was saved | "paid twice" if the answer was not saved; "could not test" if it shows the model a call without an answer (400) |
+
+The cause printed by `test` comes from `asked_again`: if the model was asked after the kill and answered with a call, "the model asked
+again"; otherwise "the program ran the call again". That cause is printed for runs graded "paid twice"; "never paid" gets its own cause and fix.
 
 ---
 
