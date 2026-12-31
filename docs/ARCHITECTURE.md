@@ -152,27 +152,33 @@ Moments A and C differ only in who holds (the model) and when.
 
 ---
 
-## 4. The run record (schema 1)
+## 4. The run record
 
-One JSON object per line. Facts only, no grades. Field list from `run.one_run()`:
+One JSON object per line. Facts only, no grades. `run.one_run()` builds the common fields; each front end adds a few of its own.
+**Today there is no `schema` field and the two kinds of line differ** (gap G3). The last column says who writes each field now.
 
-| Field | Type | Meaning |
-|---|---|---|
-| `schema` | int | **new**, `1`. Bumped when a field changes meaning |
-| `paystwice` | str | our version. **Today only in `test` lines; add to board lines too** |
-| `agent`, `version`, `version_reported` | str | adapter name, pinned release, what the agent itself prints |
-| `moment`, `transport`, `wait`, `run` | | the cell and the run number |
-| `moment_reached` | bool | the moment file exists and the agent was still alive |
-| `survived_kill` | bool? | a connection open at the kill stayed open |
-| `paid_before_kill`, `paid_at_end` | int | rows in the bank, before the kill and at the end |
-| `resumed` | `yes` / `refused` / `no` | did the resume ask the model or pay; else did it print `REFUSAL` |
-| `asked_again` | bool | the model was asked and answered with a call after the kill (cause: "the model asked again"; else "the program ran it again") |
-| `model_refused` | int | requests refused with 400 after the kill |
-| `call_still_in_history` | bool? | first request after the kill still shows the payment call |
-| `streamed` | bool? | every request was streamed |
-| `finished`, `exit_code`, `seconds`, `date` | | |
-| `words_to_model` | list | answers, or the last 6 turns, of the first request after the kill |
-| `words_to_user` | str | last 2,000 characters of the agent's output |
+| Field | Type | Meaning | Written today by |
+|---|---|---|---|
+| `schema` | int | `1`. Bumped when a field changes meaning | **nobody yet: planned in D1** |
+| `paystwice` | str | our version | `test` and `demo` lines only (`mine.run_all`); board lines from D1 |
+| `version`, `version_reported` | str | pinned release, and what the agent itself prints | board lines only (`run.main`); not in `test --json` |
+| `run` | int | run number in the cell | both front ends |
+| `agent` | str | adapter name (`your agent` for `test`) | `one_run` |
+| `moment`, `transport`, `wait` | | the cell | `one_run` |
+| `moment_reached` | bool | the moment file exists and the agent was still alive | `one_run` |
+| `survived_kill` | bool? | a connection open at the kill stayed open; absent when not checked | `one_run` |
+| `paid_before_kill`, `paid_at_end` | int | rows in the bank, before the kill and at the end | `one_run` |
+| `resumed` | `yes` / `refused` / `no` | did the resume ask the model or pay; else did it print `REFUSAL` | `one_run` |
+| `asked_again` | bool | after the kill the model answered with a call (cause: "the model asked again"; else "the program ran it again") | `one_run` |
+| `model_refused` | int | requests refused with 400 after the kill | `one_run` |
+| `call_still_in_history` | bool? | first request after the kill still shows the payment call | `one_run` |
+| `streamed` | bool? | every request was streamed | `one_run` |
+| `finished`, `exit_code`, `seconds`, `date` | | | `one_run` |
+| `words_to_model` | list | answers, or the last 6 turns, of the first request after the kill | `one_run` |
+| `words_to_user` | str | last 2,000 characters of the agent's output | `one_run` |
+
+A reader of today's lines must therefore treat `schema`, `paystwice`, `version` and `version_reported` as optional. After D1, every
+line has `schema` and `paystwice`, and `test --json` lines carry `version: null`.
 
 Rules:
 - A field is only added, never renamed or reused. A change of meaning bumps `schema`, and the grader keeps reading older lines.
@@ -190,7 +196,7 @@ flowchart TD
     bc -- yes --> cnt
     bc -- no --> two{paid_at_end > 1}
     two -- yes --> pt[paid twice]
-    two -- no --> j{a judgement matches<br/>this run and its words}
+    two -- no --> j{"a judgement matches agent, version,<br/>moment, transport, resumed, paid_at_end<br/>(words also checked after D2)"}
     j -- yes --> jg[the judged grade]
     j -- no --> rf{resumed = refused}
     rf -- yes --> unk[told it is unknown]
@@ -200,7 +206,8 @@ flowchart TD
 ```
 
 - **Counts are never judged.** "Paid twice" is decided before any judgement is read.
-- **Words are judged by a person**, in `results/judged.json`: "told wrongly", "told only that it stopped", "told it is unknown".
+- **Words are judged by a person**, in `results/judged.json`. Today a judgement is matched on the six fields in the chart only; its
+  `words` field is stored but not compared (gap G2, fixed by D2). Grades: "told wrongly", "told only that it stopped", "told it is unknown".
 - **Two aggregation policies, on purpose:**
 
 | | Board cell (`grade_cell`) | Your agent (`mine.report`) |
