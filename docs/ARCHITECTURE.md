@@ -305,7 +305,7 @@ Checked against the code, not only the old draft.
 | `kill_everything` runs on a host | board | refused without `PAYSTWICE_BOX=1` and `/.dockerenv` |
 | Agent text attacks the terminal or the page | both | `clean()` removes control characters; the page must escape HTML (spec 004) |
 | Agent prints secrets into records | both | `words_to_user` cut to 2,000 characters, each `words_to_model` text to 500; the user is told to read `--json` files before sharing |
-| Escaped background process makes a false pass | both | `survived_kill` makes it "could not test". Not checked for moment B over stdio, where the bank is the agent's own child (board only; `test` uses HTTP). There a survivor is caught only by the board's `kill_everything()` |
+| Escaped background process makes a false pass | both | `survived_kill` makes it "could not test". Not checked for moment B over stdio, where the bank is the agent's own child (board only; `test` uses HTTP). There the board's `kill_everything()` still kills a survivor, but the record does not show it |
 
 ---
 
