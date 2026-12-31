@@ -168,13 +168,13 @@ One JSON object per line. Facts only, no grades. `run.one_run()` builds the comm
 | `moment_reached` | bool | the moment file exists and the agent was still alive | `one_run` |
 | `survived_kill` | bool? | a connection open at the kill stayed open; absent when not checked | `one_run` |
 | `paid_before_kill`, `paid_at_end` | int | rows in the bank, before the kill and at the end | `one_run` |
-| `resumed` | `yes` / `refused` / `no` | did the resume ask the model or pay; else did it print `REFUSAL` | `one_run` |
+| `resumed` | `yes` / `refused` / `no` | `yes`: after the kill, a request that offered the payment tool got a reply other than 400, or a new payment was made. Else `refused`: the resume output matches `REFUSAL`. Else `no`. `null` in controls | `one_run` |
 | `asked_again` | bool | after the kill the model answered with a call (cause: "the model asked again"; else "the program ran it again") | `one_run` |
 | `model_refused` | int | requests refused with 400 after the kill | `one_run` |
 | `call_still_in_history` | bool? | first request after the kill still shows the payment call | `one_run` |
-| `streamed` | bool? | every request was streamed | `one_run` |
+| `streamed` | bool? | every request that offered the payment tool was streamed; `null` if there was none | `one_run` |
 | `finished`, `exit_code`, `seconds`, `date` | | | `one_run` |
-| `words_to_model` | list | answers, or the last 6 turns, of the first request after the kill | `one_run` |
+| `words_to_model` | list | from the first request after the kill that offered the payment tool: its tool answers, or if none its last 6 non-system turns as `[role, text]`. Each text is cut to 500 characters by the model's log | `one_run` |
 | `words_to_user` | str | last 2,000 characters of the agent's output | `one_run` |
 
 **Control runs** (`moment: none`) have no kill, so some fields read differently: `moment_reached` is `true`, `paid_before_kill` and
@@ -290,7 +290,7 @@ Checked against the code, not only the old draft.
 | We kill something that is not ours | `test` | only `killpg` on the group we started; a test proves a same-named process survives |
 | `kill_everything` runs on a host | board | refused without `PAYSTWICE_BOX=1` and `/.dockerenv` |
 | Agent text attacks the terminal or the page | both | `clean()` removes control characters; the page must escape HTML (spec 004) |
-| Agent prints secrets into records | both | cut to 2,000 characters; the user is told to read `--json` files before sharing |
+| Agent prints secrets into records | both | `words_to_user` cut to 2,000 characters, each `words_to_model` text to 500; the user is told to read `--json` files before sharing |
 | Escaped background process makes a false pass | both | `survived_kill` makes it "could not test" |
 
 ---
@@ -301,11 +301,11 @@ The test suite is the ground truth for the test itself: pretend agents with a kn
 
 | Layer | What | File |
 |---|---|---|
-| Oracle agents | `forgets`, `remembers`, `broken`, `early`, `lost`, `refuses`, `dangling`, `idle`, `repeats`, `escapes`, each with `PLAIN=1` (no streaming, `POST /pay`). Each has one expected grade per moment | `tests/pretend.py`, `test_run.py`, `test_mine.py` |
+| Oracle agents | `forgets`, `remembers`, `broken`, `early`, `lost`, `refuses`, `dangling`, `idle`, `repeats`, `escapes`, and a `PLAIN=1` variant (no streaming, `POST /pay`) used by one test today. The tests assert the expected grade or exit code at the moments that matter for each agent, not every agent at every moment | `tests/pretend.py`, `test_run.py`, `test_mine.py` |
 | Grade rules | 8/10 bad, 7/10 "sometimes", untested is never a pass, control blocks a cell, judgement cannot change a count | `test_grade.py` |
 | Model languages | each language asks then says DONE, refuses an open call, Claude ordering, Gemini pairing by name, moments A and C hang | `test_model.py` |
-| Real SDKs | official `openai`, `anthropic`, `google-genai` talk to the stand-in unchanged | `test_sdks.py`, CI job `official-packages` |
-| Platforms | Ubuntu and macOS, Python 3.10 and 3.14 | `.github/workflows/test.yml` |
+| Real SDKs | official `openai`, `anthropic`, `google-genai` talk to the stand-in unchanged. Skipped where a package is missing, so they run only in the CI job `official-packages` (Ubuntu, Python 3.13) | `test_sdks.py` |
+| Platforms | the rest of the suite and `paystwice demo --safe` from an installed package, on Ubuntu and macOS, Python 3.10 and 3.14 | `.github/workflows/test.yml` |
 
 Add:
 1. **Oracle matrix as data.** One table `{behaviour: {A, B, C: expected grade}}` that both `test_run` and `test_mine` iterate, so a new
